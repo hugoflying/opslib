@@ -5,8 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>OPSLib</title>
 <meta name="claude:search" content="OPSLib est une bibliothèque de manuels PDF hors ligne, pensée pour les manuels d'exploitation d'avion. On ajoute ses PDF, on choisit un grand chapitre dans des onglets, puis une section dans une liste, et on la lit sans marges ni pages vides. Recherche de signets dans tous les manuels, favoris, reprise de lecture, thème clair ou sombre, comme une bibliothèque électronique de cockpit (EFB).">
-<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0c0f14" media="(prefers-color-scheme: dark)">
+<!-- iOS 26 : PAS de apple-mobile-web-app-status-bar-style, sinon la barre d'état devient floue. theme-color = --bg, la couleur du bandeau -->
+<meta name="theme-color" content="#0c0f14">
+<script>
+// avant le premier affichage : même couleur pour la barre d'état et le bandeau, selon le thème choisi
+{ let t = null; try { t = JSON.parse(localStorage.getItem('balise.theme')); } catch {} if (t) document.documentElement.dataset.theme = t;
+  window.barColor = () => { const h = document.documentElement.dataset.theme; document.querySelector('meta[name=theme-color]').content = (h ? h === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches) ? '#0c0f14' : '#eceff4'; }; barColor(); }
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OPSLib">
@@ -26,7 +31,11 @@
 /* recalcule les teintes là où la couleur du manuel change */
 [style*="--c:"]{--ac:light-dark(var(--c),color-mix(in oklab,var(--c),white 42%));--tint:light-dark(color-mix(in oklab,var(--c),white 90%),color-mix(in oklab,var(--c),#171b22 72%))}
 *{box-sizing:border-box;min-width:0;touch-action:pan-x pan-y}html{-webkit-text-size-adjust:100%}
-html,body{height:100%}*{scrollbar-width:thin;scrollbar-color:var(--line) transparent}#sl{scrollbar-color:transparent transparent}#sl:hover{scrollbar-color:var(--line) transparent}
+html,body{height:100%}html{background:var(--bg)}
+/* bandeau opaque sous l'heure, et bande anti-flou en mode installé (iOS 26) */
+#cap{position:fixed;inset:0 0 auto 0;height:var(--st);background:var(--bg);z-index:1000;pointer-events:none}
+@media(display-mode:standalone){#cap{min-height:2px}}
+*{scrollbar-width:thin;scrollbar-color:var(--line) transparent}#sl{scrollbar-color:transparent transparent}#sl:hover{scrollbar-color:var(--line) transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:calc(76px + var(--sl)) minmax(0,1fr);padding-top:var(--st)}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;border-radius:10px;min-height:44px;min-width:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
@@ -120,7 +129,7 @@ mark{background:none;color:var(--ac);font-weight:700}
 
 #doc{grid-column:3;container-type:inline-size;display:flex;flex-direction:column;overflow:hidden;background:var(--sheet);border-radius:22px 0 0 0;position:relative}
 #view.closed #doc{border-radius:0}#doc:not(.read){background:var(--bg)}#doc:not(.read) .bar1{border-color:transparent}
-.bar1{display:flex;align-items:center;gap:2px;padding:8px calc(10px + var(--sr)) 8px 10px;border-bottom:1px solid var(--line)}
+.bar1{background:var(--bg);display:flex;align-items:center;gap:2px;padding:8px calc(10px + var(--sr)) 8px 10px;border-bottom:1px solid var(--line)}
 .st{flex:1;padding:0 6px}
 .crumb{display:flex;gap:5px;font-size:13px;color:var(--mute);overflow:hidden;white-space:nowrap}
 .crumb button{min-height:0;min-width:0;padding:0;font-size:13px;border-radius:4px;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;display:block}
@@ -231,8 +240,8 @@ details[open]>summary::before{transform:rotate(45deg)}
 @media(max-width:900px){
   body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
   main{order:-1}
-  #rail{flex-direction:row;justify-content:space-around;padding:6px 6px calc(6px + var(--sb));border-top:1px solid var(--line);gap:0}
-  #rail .sp{display:none}#rail button{flex:0 1 60px;width:auto;min-height:50px}
+  #rail{flex-direction:row;justify-content:space-around;padding:6px 6px var(--sb);border-top:1px solid var(--line);gap:0}
+  #rail .sp{display:none}#rail button{flex:0 1 60px;width:auto;min-height:50px;padding-bottom:max(4px,calc(9px - var(--sb)))}
   #view,#view.closed:not(.nav),#view.nav{grid-template-columns:0 0 minmax(0,1fr)}
   #doc{border-radius:0}#grip{display:none}
   #side,#view.closed #side{position:absolute;z-index:25;inset:0 auto 0 0;width:min(400px,88vw);background:var(--bg);box-shadow:0 0 0 100vmax #0006;transform:translateX(-101%);visibility:hidden;transition:transform .18s}
@@ -249,6 +258,7 @@ details[open]>summary::before{transform:rotate(45deg)}
 </style>
 </head>
 <body>
+<div id="cap" aria-hidden="true"></div>
 <nav id="rail" aria-label="Navigation">
   <button id="home"><svg class="i" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Accueil</button>
   <button id="find" title="Chercher ( / )"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg>Chercher</button>
@@ -265,7 +275,7 @@ details[open]>summary::before{transform:rotate(45deg)}
       <div id="mansw"><div class="mans" id="mans"></div><button class="add" id="addb">Ajouter un PDF</button></div>
       <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
       <div id="prog" class="hide"><span id="progt"></span><div class="bar"><i id="progb"></i></div></div>
-      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">22/12/2026 20:46</span></p>
+      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">22/12/2026 20:49</span></p>
     </div>
   </section>
 

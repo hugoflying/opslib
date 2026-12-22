@@ -711,7 +711,7 @@ document.addEventListener('keydown', e => {
 const root = document.documentElement, sysDark = matchMedia('(prefers-color-scheme:dark)');
 const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : sysDark.matches;
 let inv = ls('inv', true);
-function applyTheme() { const on = inv && isDark(), was = $('pages').classList.contains('inv'); $('pages').classList.toggle('inv', on); root.classList.toggle('invon', on || !isDark()); $('orig').classList.toggle('hide', !on); $('nt').setAttribute('aria-pressed', !inv); $('nt').title = inv ? 'Pages blanches (P)' : 'Pages sombres (P)'; $('nt').setAttribute('aria-label', 'Pages blanches'); if (on !== was) relayout(); }
+function applyTheme() { barColor(); const on = inv && isDark(), was = $('pages').classList.contains('inv'); $('pages').classList.toggle('inv', on); root.classList.toggle('invon', on || !isDark()); $('orig').classList.toggle('hide', !on); $('nt').setAttribute('aria-pressed', !inv); $('nt').title = inv ? 'Pages blanches (P)' : 'Pages sombres (P)'; $('nt').setAttribute('aria-label', 'Pages blanches'); if (on !== was) relayout(); }
 function toggleTheme() { const t = isDark() ? 'light' : 'dark'; root.dataset.theme = t; lsSet('theme', t); applyTheme(); }
 function toggleInv() { inv = !inv; lsSet('inv', inv); applyTheme(); }
 
