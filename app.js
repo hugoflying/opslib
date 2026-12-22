@@ -114,7 +114,7 @@ async function loadDocs() {
   docs = [];
   try { const r = await fetch('docs.json', { cache: 'no-cache' }); if (r.ok) (await r.json()).docs.forEach(d => docs.push(prep({ ...d, src: 'bundle' }))); } catch {}
   try { (await idb.all()).sort((a, b) => a.added - b.added).forEach(d => { if (!byId(d.id)) docs.push(prep({ ...d, src: 'local' })); }); } catch {}
-  renderLib(); renderTabs(); cacheBundled();
+  sortDocs(); renderLib(); renderTabs(); resume(); cacheBundled();
 }
 
 /* ---------- import d'un PDF ---------- */
@@ -187,6 +187,46 @@ const SKIP = /^(front matter|preliminary pages|back-cover)/i;
 const FULL = { FCOM: 'Flight Crew Operating Manual', FCTM: 'Flight Crew Techniques Manual', QRH: 'Quick Reference Handbook' };
 const revOf = d => (/\d{1,2} [A-Z]{3} \d{2,4}/.exec(d.nodes[0]?.[1] || '') || [''])[0];
 const nameOf = d => FULL[d.short] || d.name;
+/* ordre des manuels choisi par l'utilisateur ; un manuel jamais déplacé reste à la fin */
+function sortDocs() { const o = ls('order', []), at = d => { const k = o.indexOf(d.id); return k < 0 ? 1e6 : k; }; docs = docs.map((d, k) => [d, k]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]); }
+function moveDoc(ids) { lsSet('order', ids); sortDocs(); renderLib(); renderTabs(); }
+/* glisser pour réorganiser : tout de suite à la souris, après un appui long au doigt pour laisser défiler la page */
+function sortable(box, item) {
+  let it = null, on = false, x0 = 0, y0 = 0, timer = 0;
+  const id = e => (e.dataset.folder ? e : e.querySelector('[data-folder]')).dataset.folder, all = () => [...box.querySelectorAll(item)];
+  const start = () => { on = true; it.classList.add('drag'); navigator.vibrate?.(15); };
+  const place = (x, y) => { it.style.transform = ''; const r = it.getBoundingClientRect(); it.style.transform = `translate(${x - r.left - it._dx}px,${y - r.top - it._dy}px)`; };
+  const move = e => {
+    if (!it || e.pointerId !== it._id) return;
+    if (!on) { if (Math.hypot(e.clientX - x0, e.clientY - y0) < 7) return; if (e.pointerType === 'mouse') start(); else return end(); }
+    const o = document.elementFromPoint(e.clientX, e.clientY)?.closest(item);
+    if (o && o !== it && box.contains(o)) { const L = all(); o[L.indexOf(it) < L.indexOf(o) ? 'after' : 'before'](it); }
+    place(e.clientX, e.clientY);
+  };
+  const end = e => {
+    clearTimeout(timer); timer = 0; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    const was = on, el = it; on = false; it = null; if (!was) return;
+    el.classList.remove('drag'); el.style.transform = '';
+    // le relâchement ne doit pas ouvrir le manuel
+    const stop = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', stop, { capture: true, once: true });
+    const ids = all().map(id); setTimeout(() => { removeEventListener('click', stop, true); moveDoc(ids); }, 0);
+  };
+  box.addEventListener('pointerdown', e => {
+    const t = e.target.closest(item); if (!t || it || e.button || e.target.closest('[data-del]') || docs.length < 2) return;
+    it = t; x0 = e.clientX; y0 = e.clientY; const r = t.getBoundingClientRect(); t._dx = x0 - r.left; t._dy = y0 - r.top; t._id = e.pointerId;
+    if (e.pointerType !== 'mouse') timer = setTimeout(start, 350);
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  });
+  box.addEventListener('touchmove', e => { if (on) e.preventDefault(); }, { passive: false });
+  box.addEventListener('contextmenu', e => { if (on || timer) e.preventDefault(); });
+  box.addEventListener('dragstart', e => e.preventDefault());
+  // au clavier : Maj + flèches sur un manuel
+  box.addEventListener('keydown', e => {
+    const k = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key], t = e.target.closest('[data-folder]'); if (!k || !e.shiftKey || !t) return;
+    e.preventDefault(); const L = docs.map(d => d.id), a = L.indexOf(t.dataset.folder), b = a + k; if (b < 0 || b >= L.length) return;
+    [L[a], L[b]] = [L[b], L[a]]; moveDoc(L); box.querySelector(`[data-folder="${t.dataset.folder}"]`)?.focus();
+  });
+}
 function renderLib() {
   const off = { dl: 'Mise en cache…', err: 'Pas encore hors ligne' };
   $('mansw').className = docs.length ? '' : 'none';
@@ -644,7 +684,7 @@ function toggleFav() {
 
 /* ---------- écrans ---------- */
 const narrow = matchMedia('(max-width:900px)');
-function showLib() { $('view').classList.add('hide'); $('lib').classList.remove('hide'); renderLib(); renderTabs(); }
+function showLib() { $('view').classList.add('hide'); $('lib').classList.remove('hide'); renderLib(); renderTabs(); applyUpdate(); }
 function toggleSide() {
   if (narrow.matches) $('view').classList.toggle('drawer');
   else lsSet('closed', $('view').classList.toggle('closed'));
@@ -656,7 +696,18 @@ function ask(text, ok) {
   $('dlgy').onclick = () => { $('dlg').classList.add('hide'); ok(); };
   $('dlgn').onclick = () => $('dlg').classList.add('hide');
 }
-function zoom(k) { V.zoom = k ? Math.min(4, Math.max(.4, V.zoom * k)) : 1; lsSet('zoom', V.zoom); relayout(); }
+function zoom(k) { V.zoom = k ? Math.min(4, Math.max(.4, V.zoom * k)) : 1; lsSet('zoom', V.zoom); zoomLabel(); relayout(); }
+function zoomLabel() { $('z1').textContent = Math.round(V.zoom * 100) + ' %'; }
+zoomLabel();
+/* l'app elle-même ne zoome pas : pincement, double appui, Ctrl + molette et Ctrl + / − (qui agissent alors sur le document) */
+for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => { if (!e.target.closest('.txt,input')) e.preventDefault(); });
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || !/^[-+=_0]$/.test(e.key)) return;
+  e.preventDefault(); if (V.mode === 'read' && !$('view').classList.contains('hide')) e.key === '0' ? zoom() : zoom(/[-_]/.test(e.key) ? 1 / 1.15 : 1.15);
+});
 const root = document.documentElement, sysDark = matchMedia('(prefers-color-scheme:dark)');
 const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : sysDark.matches;
 let inv = ls('inv', true);
@@ -685,6 +736,7 @@ document.addEventListener('click', e => {
   if (!g('#menu,#more')) $('menu').classList.add('hide');
   if ($('view').classList.contains('drawer') && !g('#side,#tog')) $('view').classList.remove('drawer');
 });
+sortable($('mans'), '.man'); sortable($('mt'), 'button');
 $('addb').onclick = () => $('file').click();
 $('mans').addEventListener('click', e => {
   const t = e.target.closest('[data-del]'); if (!t) return; const d = byId(t.dataset.del);
@@ -748,7 +800,35 @@ applyTheme();
   $('instb').onclick = async () => { if (!ask) return; ask.prompt(); await ask.userChoice; ask = null; $('inst').classList.add('hide'); };
   if (ios && !alone && window.top === window) { $('inst').classList.remove('hide'); $('instb').classList.add('hide'); $('instt').textContent = "Pour installer l'appli : Partager, puis « Sur l'écran d'accueil ». Ouvrez-la ensuite depuis son icône avant d'ajouter vos PDF."; }
 }
-if ('serviceWorker' in navigator && location.protocol !== 'file:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {} }
+/* mise à jour automatique : on cherche une nouvelle version à l'ouverture, au retour dans l'appli et toutes les 30 min.
+   Elle s'applique tout de suite sur l'accueil ou au lancement, sinon dès qu'on quitte la lecture, et on retrouve sa page. */
+let updated = false;
+function applyUpdate(force) {
+  if (!updated || !$('prog').classList.contains('hide')) return;
+  const reading = !$('view').classList.contains('hide');
+  if (!force && reading && !document.hidden && performance.now() > 10000) return;
+  updated = false;
+  try { if (reading && V.d) sessionStorage.setItem('opslib.resume', JSON.stringify(here())); } catch {}
+  location.reload();
+}
+function resume() {
+  let h = null; try { h = JSON.parse(sessionStorage.getItem('opslib.resume')); sessionStorage.removeItem('opslib.resume'); } catch {}
+  if (!h || !byId(h.id)) return;
+  if (h.mode === 'favs') openFavs(h.id, true); else if (h.mode === 'folder') openFolder(h.id, h.i, true); else openSection(h.id, h.i, h.p, { noHist: true, whole: h.whole });
+}
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  try {
+    const sw = navigator.serviceWorker, had = !!sw.controller; let first = !had;
+    sw.addEventListener('controllerchange', () => { if (first) { first = false; return; } updated = true; applyUpdate(); });
+    sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      let last = Date.now();
+      const check = () => { if (Date.now() - last > 60000) { last = Date.now(); reg.update().catch(() => {}); } };
+      if (had) reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (document.hidden) applyUpdate(); else check(); });
+      addEventListener('online', check); setInterval(check, 30 * 60000);
+    }).catch(() => {});
+  } catch {}
+}
 window.balise = { V, docs: () => docs, openSection, openFolder, openFavs, search, bounds, getPdf };
 loadDocs();
 }

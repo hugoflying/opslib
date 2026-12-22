@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>OPSLib</title>
 <meta name="claude:search" content="OPSLib est une bibliothèque de manuels PDF hors ligne, pensée pour les manuels d'exploitation d'avion. On ajoute ses PDF, on choisit un grand chapitre dans des onglets, puis une section dans une liste, et on la lit sans marges ni pages vides. Recherche de signets dans tous les manuels, favoris, reprise de lecture, thème clair ou sombre, comme une bibliothèque électronique de cockpit (EFB).">
 <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
@@ -25,7 +25,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 /* recalcule les teintes là où la couleur du manuel change */
 [style*="--c:"]{--ac:light-dark(var(--c),color-mix(in oklab,var(--c),white 42%));--tint:light-dark(color-mix(in oklab,var(--c),white 90%),color-mix(in oklab,var(--c),#171b22 72%))}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;touch-action:pan-x pan-y}html{-webkit-text-size-adjust:100%}
 html,body{height:100%}*{scrollbar-width:thin;scrollbar-color:var(--line) transparent}#sl{scrollbar-color:transparent transparent}#sl:hover{scrollbar-color:var(--line) transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:calc(76px + var(--sl)) minmax(0,1fr);padding-top:var(--st)}
 button,input{font:inherit;color:inherit}
@@ -55,6 +55,8 @@ main>section{height:100%}
 #inst{display:flex;align-items:center;gap:14px;background:var(--card);border-radius:16px;padding:12px 14px;margin:-12px 0 28px}#inst img{border-radius:10px;flex:none}#inst p{flex:1}#instb{background:#1240e0;color:#fff;font-weight:600;border-radius:22px;padding:0 18px;flex:none}
 .mans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
 .man{position:relative}
+.man,#mt button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.drag{z-index:9;pointer-events:none;opacity:.92}.man.drag .hd{transform:scale(1.03);box-shadow:0 18px 50px #0006;transition:none}#rail .drag{background:var(--card);box-shadow:0 6px 20px #0005;position:relative}
 .man .hd{width:100%;height:210px;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:2px;text-align:left;padding:20px;border-radius:20px;background:var(--c);color:#fff;transition:transform .15s}
 .man .hd:hover{background:var(--c);transform:translateY(-3px)}
 .man .hd b{font-size:46px;line-height:1;font-weight:700;letter-spacing:-.035em;margin-bottom:auto}
@@ -131,8 +133,6 @@ button:disabled{opacity:.25;cursor:default;background:none}
 #menu button{width:100%;justify-content:flex-start;text-align:left;padding:0 12px}
 #menu button[aria-pressed]::after{content:"";margin-left:auto;width:36px;height:22px;border-radius:11px;background:radial-gradient(circle at 11px 11px,#fff 8px,transparent 8.5px) var(--mute)}
 #menu button[aria-pressed=true]::after{background:radial-gradient(circle at 25px 11px,#fff 8px,transparent 8.5px) var(--ac)}
-#menu .z{display:flex;gap:6px;align-items:center;padding:0 4px 6px}
-#menu .z button{flex:1;width:auto;justify-content:center;background:var(--hov)}
 #menu label{display:flex;align-items:center;gap:10px;padding:6px 12px}
 #menu input{width:84px;height:40px;text-align:center;border:0;background:var(--hov);border-radius:10px;font-size:16px;margin-left:auto}
 
@@ -197,8 +197,12 @@ details[open]>summary::before{transform:rotate(45deg)}
 #mname{color:var(--mute);font-size:13.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(pointer:fine){.ent{min-height:38px}}
 
+/* zoom du document : le seul zoom de l'app */
+#zm{position:absolute;right:calc(18px + var(--sr));bottom:calc(18px + var(--sb));z-index:15;display:none;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:3px;box-shadow:0 6px 22px #0004}
+#doc.read #zm{display:flex}#zm button{border-radius:22px;min-width:46px;font-variant-numeric:tabular-nums}#z1{font-size:13.5px;font-weight:600;color:var(--mute);padding:0 4px}
+@media(max-width:900px){#zm{bottom:14px}}
 /* pages */
-#pages{flex:1;overflow:auto;position:relative;padding:12px 0 calc(40px + var(--sb));overscroll-behavior:contain;overflow-anchor:none;outline:none}
+#pages{flex:1;overflow:auto;position:relative;padding:12px 0 calc(84px + var(--sb));overscroll-behavior:contain;overflow-anchor:none;outline:none}
 .pg{position:relative;margin:0 auto;overflow:hidden}
 .pg+.pg{border-top:1px solid var(--line)}
 .pg canvas{display:block;width:100%;height:100%}
@@ -261,7 +265,7 @@ details[open]>summary::before{transform:rotate(45deg)}
       <div id="mansw"><div class="mans" id="mans"></div><button class="add" id="addb">Ajouter un PDF</button></div>
       <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
       <div id="prog" class="hide"><span id="progt"></span><div class="bar"><i id="progb"></i></div></div>
-      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.</p>
+      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">22/12/2026 20:46</span></p>
     </div>
   </section>
 
@@ -283,8 +287,8 @@ details[open]>summary::before{transform:rotate(45deg)}
         <button id="next" aria-label="Section suivante" title="Section suivante ( ] )"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
         <button id="more" aria-label="Affichage" title="Affichage"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
       </div>
+      <div id="zm" role="group" aria-label="Zoom du document"><button id="zo" aria-label="Réduire le document"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button id="z1" title="Revenir à la largeur normale">100 %</button><button id="zi" aria-label="Agrandir le document"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button></div>
       <div id="menu" class="hide">
-        <div class="z"><button id="zo" aria-label="Réduire">A−</button><button id="z1">Ajuster</button><button id="zi" aria-label="Agrandir">A+</button></div>
         <label>Aller à la page<input id="pn" inputmode="numeric" aria-label="Page"></label>
         <button id="orig" aria-pressed="false">Pages d'origine, sans recadrage</button>
         <button id="f2" aria-pressed="false">Deux pages côte à côte</button>

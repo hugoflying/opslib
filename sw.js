@@ -1,9 +1,11 @@
 /* OPSLib : service worker. Coquille de l'app en cache, PDF servis depuis le cache (avec Range) pour le hors ligne. */
-const V = 'balise-v19', DOCS = 'balise-docs';
+const V = 'balise-abcf6fafef', DOCS = 'balise-docs';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'vendor/pdf.min.js', 'vendor/pdf.worker.min.js'];
+// « reload » : jamais une copie périmée du cache du navigateur
+const fresh = u => new Request(u, { cache: 'reload' });
 // docs.json n'existe que dans la version avec PDF intégrés
-self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => Promise.all([c.addAll(SHELL), c.add('docs.json').catch(() => {})])).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => Promise.all([c.addAll(SHELL.map(fresh)), c.add(fresh('docs.json')).catch(() => {})])).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== DOCS).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 
@@ -27,10 +29,11 @@ self.addEventListener('fetch', e => {
     })());
     return;
   }
-  // coquille et polices : cache d'abord, mise à jour en arrière-plan
+  // fichiers de l'app : toujours ceux de la version installée, pour ne jamais mélanger deux versions. Polices : cache puis mise à jour
   e.respondWith((async () => {
     const c = await caches.open(V);
     const hit = await c.match(req, { ignoreSearch: url.origin === location.origin });
+    if (hit && url.origin === location.origin) return hit;
     const net = fetch(req).then(r => { if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
     return (await net) || (req.mode === 'navigate' ? c.match('index.html') : Response.error());
