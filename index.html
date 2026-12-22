@@ -10,6 +10,7 @@
 <script>
 // avant le premier affichage : même couleur pour la barre d'état et le bandeau, selon le thème choisi
 { let t = null; try { t = JSON.parse(localStorage.getItem('balise.theme')); } catch {} if (t) document.documentElement.dataset.theme = t;
+  if (navigator.standalone) document.documentElement.classList.add('ios');
   window.barColor = () => { const h = document.documentElement.dataset.theme; document.querySelector('meta[name=theme-color]').content = (h ? h === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches) ? '#0c0f14' : '#eceff4'; }; barColor(); }
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32,9 +33,12 @@
 [style*="--c:"]{--ac:light-dark(var(--c),color-mix(in oklab,var(--c),white 42%));--tint:light-dark(color-mix(in oklab,var(--c),white 90%),color-mix(in oklab,var(--c),#171b22 72%))}
 *{box-sizing:border-box;min-width:0;touch-action:pan-x pan-y}html{-webkit-text-size-adjust:100%}
 html,body{height:100%}html{background:var(--bg)}
+/* iOS 26 installé : le flou système descend 38 px sous la barre d'état (mesuré sur iPad), rien d'affiché ne commence avant */
+html.ios{--st:calc(env(safe-area-inset-top,0px) + min(36px,env(safe-area-inset-top,0px)*4))}
 /* bandeau opaque sous l'heure, et bande anti-flou en mode installé (iOS 26) */
-#cap{position:fixed;inset:0 0 auto 0;height:var(--st);background:var(--bg);z-index:1000;pointer-events:none}
-@media(display-mode:standalone){#cap{min-height:2px}}
+#cap{position:fixed;inset:0 0 auto 0;height:var(--st);background:var(--bg);z-index:1000}
+#cap2{display:none;position:fixed;top:0;left:0;right:0;height:7px;background:var(--bg);z-index:1001}
+@media(display-mode:standalone){#cap2{display:block}}
 *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}#sl{scrollbar-color:transparent transparent}#sl:hover{scrollbar-color:var(--line) transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:calc(76px + var(--sl)) minmax(0,1fr);padding-top:var(--st)}
 button,input{font:inherit;color:inherit}
@@ -258,7 +262,7 @@ details[open]>summary::before{transform:rotate(45deg)}
 </style>
 </head>
 <body>
-<div id="cap" aria-hidden="true"></div>
+<div id="cap" aria-hidden="true"></div><div id="cap2" aria-hidden="true"></div>
 <nav id="rail" aria-label="Navigation">
   <button id="home"><svg class="i" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Accueil</button>
   <button id="find" title="Chercher ( / )"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg>Chercher</button>
@@ -275,7 +279,7 @@ details[open]>summary::before{transform:rotate(45deg)}
       <div id="mansw"><div class="mans" id="mans"></div><button class="add" id="addb">Ajouter un PDF</button></div>
       <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
       <div id="prog" class="hide"><span id="progt"></span><div class="bar"><i id="progb"></i></div></div>
-      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">22/12/2026 20:49</span></p>
+      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">22/12/2026 20:54</span></p>
     </div>
   </section>
 
