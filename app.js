@@ -376,10 +376,17 @@ function openFolder(id, i, noHist) {
 function renderTop(d, P) {
   const tab = (k, on, t) => `<button data-node="${k}" aria-current="${k === on}">${esc(t || d.nodes[k][1])}</button>`, n = favsOf(d).length;
   const tabs = P ? P.tabs : chapters(d);
+  const at = [$('tabs').scrollLeft, $('parts').scrollLeft];
   $('tabs').innerHTML = `<button class="fv" data-favs aria-current="${!P}" aria-label="Favoris">${STAR}<span>Favoris</span>${n ? `<span class="n">${n}</span>` : ''}</button>`
     + (tabs.length > 1 ? tabs.map(k => tab(k, P?.root)).join('') : tab(d.top, P ? d.top : -1, 'Sommaire'));
   $('parts').innerHTML = P ? P.parts.map(k => tab(k, P.list)).join('') : '';
-  for (const e of [$('tabs'), $('parts')]) { const c = e.querySelector('[aria-current=true]'), f = e.querySelector('.fv'); if (c) e.scrollLeft = c === f ? 0 : c.offsetLeft - e.offsetLeft - 40 - (f ? f.offsetWidth : 0); }
+  // la barre ne bouge que si l'onglet choisi n'est pas entièrement visible
+  [$('tabs'), $('parts')].forEach((e, k) => {
+    e.scrollLeft = at[k];
+    const c = e.querySelector('[aria-current=true]'), f = e.querySelector('.fv'); if (!c || c === f) return;
+    const b = e.getBoundingClientRect(), r = c.getBoundingClientRect(), left = b.left + 8 + (f ? f.offsetWidth : 0), right = b.right - 8;
+    if (r.left < left) e.scrollLeft -= left - r.left; else if (r.right > right) e.scrollLeft += Math.min(r.right - right, r.left - left);
+  });
 }
 /* ---------- favoris du manuel, dans l'ordre du manuel ---------- */
 const favsOf = d => ls('favs', []).filter(f => f.doc === d.id && d.nodes[f.i]).sort((a, b) => a.i - b.i);
