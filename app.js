@@ -11,15 +11,17 @@ const KNOWN = { FCOM: '#1240e0', FCTM: '#0f8a7e', QRH: '#e11d48', MEL: '#6d28d9'
 const TPL = [
   { size: 212632, pages: 1, short: 'C/L', name: 'Normal Checklist', fit: 620, title: 'NORMAL CHECKLIST - 23 NOV 21', secs: [
     ['Full checklist', 1],
-    ['Cockpit preparation', 1, .066, .109, .504, .237], ['Before start', 1, .066, .2365, .504, .3455], ['After start', 1, .066, .3455, .504, .4545], ['Taxi', 1, .066, .4545, .504, .6765], ['Line-up', 1, .066, .6765, .504, .768],
-    ['Departure change', 1, .504, .109, .942, .219], ['Approach', 1, .504, .2185, .942, .3455], ['Landing', 1, .504, .3455, .942, .479], ['After landing', 1, .504, .4785, .942, .533], ['Parking', 1, .504, .5325, .942, .642], ['Securing the aircraft', 1, .504, .641, .942, .751],
-    ['Takeoff CG / Trim pos', 1, .066, .78, .942, .968]] },
+    ['Cockpit preparation', 1, .066, .109, .504, .237, [0.1475, 5]], ['Before start', 1, .066, .2365, .504, .3455, [0.275, 4]], ['After start', 1, .066, .3455, .504, .4545, [0.3835, 4]], ['Taxi', 1, .066, .4545, .504, .6765, [0.4938, 5, 0.6705]], ['Line-up', 1, .066, .6765, .504, .768, [0.7145, 3]],
+    ['Departure change', 1, .504, .109, .942, .219, [0.1475, 4], 'opt'], ['Approach', 1, .504, .2185, .942, .3455, [0.2565, 5]], ['Landing', 1, .504, .3455, .942, .479, [0.3835, 1, 0.4725]], ['After landing', 1, .504, .4785, .942, .533, [0.517, 1]], ['Parking', 1, .504, .5325, .942, .642, [0.5705, 4]], ['Securing the aircraft', 1, .504, .641, .942, .751, [0.679, 4]],
+    ['Takeoff CG / Trim pos', 1, .066, .78, .942, .968, 0, 'trim']] },
   { size: 7768675, pages: 7, short: 'SOP', name: 'SOP Flow Patterns', fit: 820, photo: true, title: 'A320 FLOW PATTERNS - 09 NOV 21', secs: [
     ['Overhead panel scan', 1, .08, .48, .93, .935], ['Center instrument panel and pedestal scan', 2, .08, .072, .93, .49], ['Cockpit preparation (second part)', 2, .08, .491, .93, .925],
     ['Before start', 3, .13, .078, .83, .498], ['After start', 3, .13, .498, .83, .943], ['Taxi', 4, .13, .088, .83, .513], ['Line-up', 4, .13, .513, .83, .947],
     ['Acceleration', 5, .13, .071, .83, .5185], ['At 10 000 ft AAL (climb)', 5, .13, .5185, .83, .951], ['At 10 000 ft AAL (descent)', 6, .13, .071, .83, .505], ['After landing', 6, .13, .505, .83, .9505],
     ['Go-around acceleration altitude', 7, .13, .075, .78, .552], ['Parking', 7, .13, .552, .78, .9515]] }
 ];
+/* checklist interactive : lignes à cocher, données par la hauteur de la première, leur nombre et le bas de la dernière si elle a des sous-lignes */
+const clRows = ([x0, , , , r]) => r && Array.from({ length: r[1] }, (_, k) => { const y = r[0] + (k - .5) * .0186, l = x0 < .3 ? .0765 : .5135; return [l, y + .0003, l + .4185, k === r[1] - 1 && r[2] || y + .0183]; });
 const tplOf = d => TPL.find(t => t.size === d.size && t.pages === d.pages);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -87,7 +89,7 @@ function evenCase(d) {
 }
 function prep(d) {
   const t = !d.nodes.length && tplOf(d);
-  if (t) { Object.assign(d, { short: t.short, name: t.name, photo: t.photo, fit: t.fit, tpl: true }); d.nodes = [[0, t.title, 1], ...t.secs.map(([n, p, ...box]) => [1, n, p, box.length ? box : null])]; }
+  if (t) { Object.assign(d, { short: t.short, name: t.name, photo: t.photo, fit: t.fit, tpl: true, cl: t.short === 'C/L' }); d.nodes = [[0, t.title, 1], ...t.secs.map(([n, p, ...box]) => [1, n, p, box.length ? box.slice(0, 4) : null, box[5] === 'trim' ? [] : clRows(box), box[5]])]; }
   const N = d.nodes, n = N.length;
   d.parent = new Int32Array(n).fill(-1); d.end = new Int32Array(n);
   const stack = [];
@@ -365,7 +367,7 @@ function enter(d, i, mode) {
   $('chap').classList.toggle('hide', mode === 'read'); $('pages').classList.toggle('hide', mode !== 'read');
   $('doc').classList.toggle('read', mode === 'read');
   $('menu').classList.add('hide'); $('view').classList.remove('drawer');
-  $('view').classList.toggle('nav', mode !== 'read'); $('view').classList.toggle('solo', mode === 'favs');
+  $('view').classList.toggle('clv', !!d.cl); $('view').classList.toggle('nav', mode !== 'read'); $('view').classList.toggle('solo', mode === 'favs');
   renderSide(); head(); renderTabs();
 }
 
@@ -425,6 +427,7 @@ function openFavs(id, noHist) {
   $('chap').scrollTop = 0;
 }
 function renderPane(d, sel, P, target, solo) {
+  if (d.cl) return clMenu(d);
   const T = k => d.nodes[k][1], leaf = k => !isDir(d, k) || single(d, k), pre = k => SKIP.test(T(k));
   const favs = favSet(d);
   const row = (k, title) => { const i = target1(d, k), on = favs.has(i);
@@ -492,7 +495,7 @@ async function headingY(d, pdf, i) {
   return y;
 }
 async function bounds(d, pdf, i) {
-  if (d.tpl) { const p = d.nodes[i][2]; return isDir(d, i) ? { a: 1, b: d.pages, y0: null, y1: null, clip: null } : { a: p, b: p, y0: null, y1: null, clip: d.nodes[i][3] }; }
+  if (d.tpl) { const p = d.nodes[i][2]; return isDir(d, i) ? { a: 1, b: d.pages, y0: null, y1: null, clip: null } : { a: p, b: p, y0: null, y1: null, clip: d.nodes[i][3], rows: d.nodes[i][4] }; }
   const a = d.nodes[i][2] || 1, N = d.nodes, r = { a, b: d.pages, y0: isDir(d, i) ? null : await headingY(d, pdf, i).catch(() => null), y1: null };
   let j = isDir(d, i) ? d.end[i] : i + 1; while (j < N.length && !(N[j][2] >= a)) j++;
   if (j >= N.length) return r;
@@ -520,7 +523,7 @@ async function openSection(id, i, page, opts = {}) {
     if (tok !== V.token) return;
     V.base = { w: vp.width, h: vp.height }; V.pdf = pdf;
   }
-  V.clip = null;
+  V.clip = V.rows = null;
   const r = V.whole ? { a: 1, b: V.pdf.numPages, y0: null, y1: null } : await bounds(d, V.pdf, i);
   if (tok !== V.token) return;
   Object.assign(V, r); V.b = Math.min(V.b, V.pdf.numPages);
@@ -541,6 +544,7 @@ let io;
 function stopRender() { io?.disconnect(); V.live.forEach(x => x.task?.cancel()); V.live.clear(); }
 function build() {
   stopRender();
+  if (V.rows) return buildCheck();
   const box = $('pages'), d = V.d; V.scale = computeScale();
   const c = V.clip, w = Math.round(V.base.w * (c ? c[2] - c[0] : cropped() ? CROP : 1) * V.scale), h = Math.round(V.base.h * (c ? c[3] - c[1] : 1) * V.scale);
   let html = ''; for (let p = V.a; p <= V.b; p++) html += `<div class="pg" data-p="${p}" style="width:${w}px;height:${h}px"></div>`;
@@ -710,6 +714,7 @@ $('pages').addEventListener('scroll', () => {
   if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (V.mode !== 'read' || !V.els.length) return; const p = currentPage(); if (p !== V.page) { V.page = p; onPage(); } });
 }, { passive: true });
 function relayout() {
+  if (V.mode === 'read' && V.rows) return $('pages').firstElementChild?.style.setProperty('--z', V.zoom);
   if (V.mode !== 'read' || !V.pdf || !V.els.length) return;
   const p = V.page, box = $('pages'), el = V.els[p - V.a], off = (box.scrollTop - el.offsetTop) / (el.offsetHeight || 1);
   build(); const ne = V.els[p - V.a]; box.scrollTop = ne.offsetTop + off * ne.offsetHeight;
@@ -731,9 +736,115 @@ function head() {
   $('mname').textContent = read ? '' : `${nameOf(d)}${revOf(d) ? ', révision du ' + revOf(d) : ''}`; $('mname').classList.toggle('hide', read);
   $('stitle').innerHTML = top ? '' : titleHTML(d.nodes[i][1]);
   $('stitle').classList.toggle('hide', !read);
-  ['nt', 'star', 'prev', 'next', 'more', 'tog'].forEach(k => $(k).classList.toggle('hide', !read || (k === 'nt' && !!d.photo)));
+  ['nt', 'star', 'prev', 'next', 'more', 'tog'].forEach(k => $(k).classList.toggle('hide', !read || (k === 'tog' && !!d.cl) || (k === 'nt' && (!!d.photo || (!V.whole && !!d.nodes[i]?.[4])))));
   $('prev').disabled = !read || V.whole || neighbor(-1) < 0; $('next').disabled = !read || V.whole || neighbor(1) < 0;
   $('star').setAttribute('aria-pressed', ls('favs', []).some(f => f.doc === d.id && f.i === i));
+}
+
+/* ---------- checklist interactive ----------
+   Les lignes sont découpées dans le PDF de l'utilisateur, rien n'est recopié : le texte est exactement celui du document.
+   Bleu : à faire, cadre : ligne en cours, vert : faite. « C/L COMPLETE » ramène au menu, qui met en avant la suivante. */
+const CLMAX = 10 * 3600e3;
+function clAll() { const c = ls('cl', {}); return c.t && Date.now() - c.t < CLMAX ? c : {}; } // coches d'un vol précédent : oubliées après 10 h
+const clOf = (d, i) => clAll()[d.id + ':' + i] || { a: [] }; // a : lignes cochées, c : terminée, g : centrage
+function clSet(d, i, v) { const c = clAll(), k = d.id + ':' + i; if (v && (v.a.length || v.c || v.g)) c[k] = v; else delete c[k]; c.t = Date.now(); lsSet('cl', c); }
+const clList = d => d.nodes.map((n, i) => i).filter(i => d.nodes[i][4]?.length);
+const isOpt = (d, i) => d.nodes[i][5] === 'opt', clTitle = (d, i) => isOpt(d, i) ? `&lt;&lt; ${esc(d.nodes[i][1])} &gt;&gt;` : esc(d.nodes[i][1]);
+function clNext(d) { // la suivante : après la dernière terminée, sans « departure change » qui ne sert qu'au besoin
+  const L = clList(d).filter(i => !isOpt(d, i)); let k = -1; L.forEach((i, n) => { if (clOf(d, i).c) k = n; });
+  return L[k + 1] ?? -1;
+}
+function clMenu(d) {
+  const nx = clNext(d);
+  $('chap').innerHTML = `<div class="clm"><h1>${esc(d.name)}</h1><div class="cml">${clList(d).map(i => {
+    const { a, c } = clOf(d, i), n = d.nodes[i][4].length, on = a.length || c;
+    return `<div class="cmr${i === nx ? ' nx' : ''}">${on ? `<button class="crs" data-clreset="${i}">Reset</button>` : ''}<button class="cm${c ? ' done' : ''}${isOpt(d, i) ? ' opt' : ''}" data-node="${i}">${clTitle(d, i)}${on && a.length < n ? `<i class="pie" style="--p:${a.length / n * 100}%" aria-label="${a.length} sur ${n}"></i>` : ''}</button></div>`;
+  }).join('')}</div><div class="cmf"><button data-node="${d.nodes.findIndex((n, i) => i && !n[3])}">Page PDF</button>${Object.keys(clAll()).some(k => k.startsWith(d.id + ':')) ? '<button data-clreset="all">Reset all</button>' : ''}<button class="tr" data-node="${d.nodes.findIndex(n => n[5] === 'trim')}">Takeoff CG / Trim pos</button></div></div>`;
+  $('chap').scrollTop = 0;
+}
+/* coupe une ligne en deux autour des pointillés : l'item à gauche, la réponse à droite */
+function splitLine(im) {
+  const { width: W, height: H, data: a } = im, runs = []; let u = null;
+  for (let x = 0; x <= W; x++) {
+    let t = H, b = -1; if (x < W) for (let y = 0; y < H; y++) if (a[(y * W + x) * 4 + 3] > 90) { if (y < t) t = y; b = y; }
+    if (b >= 0) { if (!u) runs.push(u = { x0: x, t, b }); u.x1 = x + 1; u.t = Math.min(u.t, t); u.b = Math.max(u.b, b); } else u = null;
+  }
+  let best = [0, 0], s = 0; const dot = q => q.x1 - q.x0 <= 9 && q.b - q.t <= 9 && q.t > H * .45;
+  runs.forEach((q, k) => { if (!dot(q)) s = k + 1; else if (k + 1 - s > best[1] - best[0]) best = [s, k + 1]; });
+  if (best[1] - best[0] < 5) return [[0, W]];
+  return [[runs[0].x0, runs[best[0] - 1].x1], [runs[best[1]].x0, runs.at(-1).x1]].map(([x, y]) => [Math.max(0, x - 1), Math.min(W, y + 1)]);
+}
+async function strips(d, pdf) {
+  if (d.strips) return d.strips;
+  const Z = 5, page = await pdf.getPage(1), vp = page.getViewport({ scale: Z }), cv = document.createElement('canvas'), out = new Map();
+  cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+  const c = cv.getContext('2d', { alpha: false, willReadFrequently: true }); await page.render({ canvasContext: c, viewport: vp }).promise;
+  const cut = (x0, y0, x1, y1) => { // l'encre devient un masque : la couleur suit l'état de la ligne
+    const im = c.getImageData(x0, y0, x1 - x0, y1 - y0), a = im.data;
+    for (let k = 0; k < a.length; k += 4) { const v = 255 - (a[k] + a[k + 1] + a[k + 2]) / 3; a[k] = a[k + 1] = a[k + 2] = 0; a[k + 3] = v < 28 ? 0 : v; }
+    return im;
+  };
+  const img = (im, x0, x1) => { const o = document.createElement('canvas'); o.width = x1 - x0; o.height = im.height; o.getContext('2d').putImageData(im, -x0, 0); return { url: o.toDataURL(), w: (x1 - x0) / Z, h: im.height / Z }; };
+  d.nodes.forEach((n, i) => n[4]?.length && out.set(i, n[4].map(([x0, y0, x1, y1]) => {
+    const X0 = Math.round(x0 * cv.width), X1 = Math.round(x1 * cv.width), Y0 = Math.round(y0 * cv.height), Y1 = Math.round(Math.min(y1, y0 + .0183) * cv.height), Y2 = Math.round(y1 * cv.height);
+    const im = cut(X0, Y0, X1, Y1), sub = Y2 > Y1 + 9 ? cut(X0, Y1, X0 + Math.round((X1 - X0) * .6), Y2) : null;
+    return { p: splitLine(im).map(([a, b]) => img(im, a, b)), sub: sub && img(sub, 0, sub.width) };
+  })));
+  cv.width = cv.height = 0; return d.strips = out;
+}
+async function buildCheck() {
+  const box = $('pages'), d = V.d, i = V.sec, tok = V.token; box.classList.remove('dual'); V.els = [];
+  if (d.nodes[i][5] === 'trim') return buildTrim();
+  let S; try { S = (await strips(d, V.pdf)).get(i); } catch (e) { console.error(e); if (tok === V.token) { V.rows = null; build(); } return; }
+  if (tok !== V.token) return;
+  const im = x => `<i class="im" style="--w:${x.w};--h:${x.h};-webkit-mask-image:url(${x.url});mask-image:url(${x.url})"></i>`;
+  box.innerHTML = `<div class="clq" style="--z:${V.zoom}"><div class="cl"><div class="clh"><h2>${clTitle(d, i)}</h2><button data-clreset="${i}" id="clr">Reset</button></div>
+    <div class="ckb">${S.map((x, k) => `<button class="ck" data-ck="${k}" aria-label="Ligne ${k + 1}"><span class="ln">${im(x.p[0])}<i class="dt"></i>${x.p[1] ? im(x.p[1]) : ''}</span>${x.sub ? `<span class="sub">${im(x.sub)}</span>` : ''}</button>`).join('')}</div>
+    <p class="end">// END</p><button class="cle" id="cle" data-cldone>C/L complete${isOpt(d, i) ? ' &amp; reset' : ''}</button></div></div>`;
+  box.scrollTop = 0; paintCheck();
+}
+function paintCheck() {
+  const { a } = clOf(V.d, V.sec), cur = V.rows.findIndex((_, k) => !a.includes(k));
+  $('pages').querySelectorAll('.ck').forEach((b, k) => { b.setAttribute('aria-pressed', a.includes(k)); b.classList.toggle('now', k === cur); });
+  $('clr').classList.toggle('off', !a.length); $('cle').classList.toggle('now', cur < 0);
+}
+function tick(k) {
+  const v = clOf(V.d, V.sec), on = !v.a.includes(k); clSet(V.d, V.sec, on ? { ...v, a: [...v.a, k] } : { a: v.a.filter(x => x !== k) }); paintCheck();
+  if (on) ($('pages').querySelector('.ck.now') || $('cle')).scrollIntoView({ block: 'nearest' });
+}
+function clDone() { const d = V.d, i = V.sec; clSet(d, i, isOpt(d, i) ? null : { ...clOf(d, i), c: 1 }); openFolder(d.id, d.top); }
+function clResetBtn(k) {
+  const d = V.d; if (k === 'all') { const c = clAll(); for (const x in c) if (x.startsWith(d.id + ':')) delete c[x]; lsSet('cl', c); } else clSet(d, +k, null);
+  V.mode === 'read' ? paintCheck() : clMenu(d);
+}
+/* centrage décollage et position du trim : échelle de la checklist A320, linéaire de 17 % (2.5 UP) à 40 % (2.5 DN), 0 à 28.5 %.
+   De 10.5 à 17 % et de 40 à 43 %, le trim reste sur 2.5. */
+const trimOf = g => { const t = Math.round(Math.max(-2.5, Math.min(2.5, (28.5 - g) / 4.6)) * 10) / 10; return t ? Math.abs(t).toFixed(1) + (t > 0 ? ' UP' : ' DN') : '0'; };
+function buildTrim() {
+  const x = g => 130 + (Math.max(17, Math.min(40, g)) - 17) * 740 / 23, d = V.d, i = V.sec, line = (a, y0, y1) => `<path d="M${a} ${y0}V${y1}"/>`, tx = (a, y, t, c = '') => `<text x="${a}" y="${y}" ${c}>${t}</text>`;
+  const cg = [18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38], tr = [2.5, 2, 1, 0, -1, -2, -2.5];
+  $('pages').innerHTML = `<div class="clq" style="--z:${V.zoom}"><div class="cl"><div class="clh"><h2>${esc(d.nodes[i][1])}</h2><button id="clr" class="off">Reset</button></div>
+    <svg id="tsc" viewBox="0 0 1000 250" role="img" aria-label="Échelle centrage et trim"><defs><pattern id="hat" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V9" stroke="#e5392f" stroke-width="7"/></pattern></defs>
+      <rect x="8" y="118" width="122" height="9" fill="url(#hat)"/><rect x="870" y="118" width="122" height="9" fill="url(#hat)"/><path d="M8 117H130M870 117H992"/><path d="M130 117H870" stroke="#5fce3e"/>
+      ${line(130, 90, 117)}${line(870, 90, 117)}${cg.map(g => line(x(g), 90, 117)).join('')}${tr.map(t => line(x(28.5 - t * 4.6), 119, 142)).join('')}
+      ${tx(133, 80, '10.5 / 17', 'text-anchor="end"')}${tx(867, 80, '40 / 43', 'text-anchor="start"')}${cg.map(g => tx(x(g), 80, g, (g - 18) % 4 ? (g > 22 && g < 36 || g === 22 ? '' : 'class="o"') : 'class="o"')).join('')}${tr.map(t => tx(x(28.5 - t * 4.6), 164, Math.abs(t))).join('')}
+      ${tx(8, 106, 'T.O. CG', 'class="l"')}${tx(8, 150, 'TRIM POS', 'class="l"')}${tx(8, 192, 'NOSE UP', 'class="l k"')}${tx(992, 192, 'NOSE DOWN', 'class="r"')}
+      <g id="tmk"><path class="v" d="M0 50V186"/><path class="a" d="M-15 32H15L0 50Z"/><path class="b" d="M-15 200H15L0 182Z"/><text class="a" y="24"></text><text class="b" y="226"></text></g></svg>
+    <label class="tin"><span>T.O. CG</span><input id="tcg" inputmode="decimal" autocomplete="off" maxlength="4" placeholder="10.5 à 43" aria-label="Centrage décollage en %"><span>%</span><b id="tout"></b></label><p class="end">A320</p></div></div>`;
+  const inp = $('tcg'), svg = $('tsc');
+  const paint = g => {
+    const ok = g >= 10.5 && g <= 43, m = $('tmk'); m.style.display = ok ? '' : 'none'; $('clr').classList.toggle('off', !inp.value);
+    $('tout').textContent = ok ? `THS ${trimOf(g)}` : inp.value ? 'Hors limites' : ''; $('tout').classList.toggle('ko', !ok);
+    if (ok) { m.setAttribute('transform', `translate(${x(g)} 0)`); m.querySelector('text.a').textContent = g.toFixed(1) + '%'; m.querySelector('text.b').textContent = trimOf(g); }
+    clSet(d, i, ok ? { a: [], g } : null);
+  };
+  const g0 = clOf(d, i).g; if (g0) inp.value = g0.toFixed(1); paint(g0 ?? NaN);
+  inp.oninput = () => paint(/^\d+([.,]\d?)?$/.test(inp.value.trim()) ? parseFloat(inp.value.replace(',', '.')) : NaN);
+  inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+  $('clr').onclick = () => { inp.value = ''; paint(NaN); };
+  // on peut aussi glisser le repère sur l'échelle, de 17 à 40 %
+  const drag = e => { const r = svg.getBoundingClientRect(), g = Math.round((17 + ((e.clientX - r.left) / r.width * 1000 - 130) * 23 / 740) * 10) / 10; inp.value = Math.max(17, Math.min(40, g)).toFixed(1); paint(+inp.value); };
+  svg.onpointerdown = e => { svg.setPointerCapture(e.pointerId); drag(e); svg.onpointermove = drag; }; svg.onpointerup = svg.onpointercancel = () => { svg.onpointermove = null; };
 }
 
 /* ---------- sommaire ---------- */
@@ -795,6 +906,9 @@ document.addEventListener('click', e => {
   if (g('[data-favs]')) return openFavs(V.d.id);
   if ((m = g('[data-star]'))) { const on = setFav(V.d, +m.dataset.star); m.setAttribute('aria-pressed', on); return renderTop(V.d, V.mode === 'favs' ? undefined : place(V.d, V.sec)); }
   if ((m = g('[data-fold]'))) { const x = m.closest('.g'); setShut(x, !x.classList.contains('shut')); return foldLabel(); }
+  if ((m = g('[data-ck]'))) return tick(+m.dataset.ck);
+  if (g('[data-cldone]')) return clDone();
+  if ((m = g('[data-clreset]'))) return clResetBtn(m.dataset.clreset);
   if (g('#foldall')) return foldAll();
   if ((m = g('[data-node]'))) { const i = +m.dataset.node; return i < 0 || i === V.d.top ? openManual(V.d) : openNode(V.d, i); }
   if ((m = g('[data-pick]'))) { const i = +m.dataset.pick; return openNode(V.d, i); }
@@ -846,6 +960,10 @@ document.addEventListener('keydown', e => {
   if (k === 'h') return showLib();
   if ($('view').classList.contains('hide')) return;
   if (k === 'b') return V.mode === 'read' && toggleSide();
+  // checklist au clavier : Espace ou Entrée coche la ligne en cours, puis valide, puis ouvre la suivante
+  if (V.d?.cl && (V.mode === 'folder' || (V.rows?.length && V.mode === 'read')) && (e.key === ' ' || e.key === 'Enter')) {
+    e.preventDefault(); if (!e.repeat) $(V.mode === 'read' ? 'pages' : 'chap').querySelector('.ck.now,.cle.now,.nx .cm')?.click(); return;
+  }
   if (V.mode !== 'read' || !V.pdf) return;
   const s = V.dual ? 2 : 1;
   if (e.key === ']') navSection(1); else if (e.key === '[') navSection(-1);

@@ -227,6 +227,35 @@ details[open]>summary::before{transform:rotate(45deg)}
 @media(hover:hover){.pg a:hover{background:color-mix(in srgb,var(--ac),transparent 80%)}}
 .pg .mk{position:absolute;left:0;width:4px;border-radius:2px;background:var(--c)}
 .pg a{z-index:2}
+/* checklist interactive : toujours sur fond noir */
+#view.clv:not(.nav){grid-template-columns:0 0 minmax(0,1fr)}#view.clv:not(.nav) #side,#view.clv:not(.nav) #grip{display:none}
+#view #pages:has(.clq){background:#000;padding-inline:10px}.clq{container-type:inline-size}
+.cl{--b:#4c9cf5;--f:#5cc4f5;--g:#62d042;--u:min(calc(1.95px*var(--z,1)),calc((100cqw - 34px)/165));max-width:1200px;margin:0 auto;padding-bottom:90px;color:#fff}
+.clh{position:relative;display:grid;place-items:center;min-height:62px;border:1px solid #cfd3d8;margin-bottom:14px;padding:8px 92px}.clh h2{margin:0;font-size:clamp(18px,2.4vw,25px);font-weight:700;letter-spacing:.02em;text-transform:uppercase;text-align:center}
+.clh button{position:absolute;right:8px;top:50%;transform:translateY(-50%);min-height:44px;padding:0 18px;border:1px solid #cfd3d8;border-radius:5px;color:#fff;background:#000;font-size:16px}.clh .off{visibility:hidden}
+.ckb{border:1px solid #cfd3d8;padding:10px 3px}
+.ck{display:block;width:100%;padding:15px 12px;border-radius:0;color:var(--b);box-shadow:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.ck .ln{display:flex;align-items:center}.im{flex:none;width:calc(var(--w)*var(--u));height:calc(var(--h)*var(--u));background:currentColor;-webkit-mask-size:100% 100%;mask-size:100% 100%}
+.dt{flex:1;height:calc(11.8*var(--u));margin:0 4px;background:radial-gradient(circle,currentColor 1.1px,transparent 1.5px) 0 100%/8px calc(var(--u)*5.6) repeat-x}
+.ck .sub{display:block;color:#fff}.ck .sub .im{display:block}
+.ck[aria-pressed=true]{color:var(--g)}.ck[aria-pressed=true] .dt{flex:none;width:auto;height:auto;background:none;margin:0 7px}.ck[aria-pressed=true] .dt::before{content:':';font-style:normal;font-size:calc(9*var(--u));line-height:1}
+.ck.now{box-shadow:inset 0 0 0 3px var(--f)}
+.end{text-align:center;margin:16px 0;font-size:15px;color:#fff}
+.cle{display:block;width:100%;min-height:54px;background:#5a5a5a;border:1px solid #e8e8e8;border-radius:4px;color:#fff;font-size:21px;text-transform:uppercase;text-align:center}.cle.now{outline:3px solid var(--f);outline-offset:2px}
+#tsc{display:block;width:100%;touch-action:none;cursor:pointer;margin:26px 0 10px}#tsc path{stroke:#fff;stroke-width:3;fill:none}#tsc path[stroke]{stroke:#5fce3e}#tsc pattern path[stroke]{stroke:#e5392f;stroke-width:7}
+#tsc text{fill:#fff;font-size:19px;font-weight:600;text-anchor:middle}#tsc text[text-anchor=end]{text-anchor:end}#tsc text[text-anchor=start]{text-anchor:start}#tsc .l{text-anchor:start}#tsc .r{text-anchor:end}
+#tsc .v{stroke-width:1.5}#tsc .a{fill:var(--f);stroke:none}#tsc .b{fill:var(--g);stroke:none}
+.tin{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;width:fit-content;max-width:100%;margin:18px auto;padding:12px 20px;background:#3c3c3c;border:1px solid #cfd3d8;font-size:20px;font-weight:600;color:var(--g)}
+.tin input{width:112px;font:inherit;text-align:center;color:var(--f);background:#000;border:1px solid #8a8f96;border-radius:4px;padding:9px 6px}.tin input::placeholder{color:#8a8f96;font-weight:400;font-size:16px}.tin b:empty{display:none}.tin b.ko{color:#ffb938}
+#chap:has(.clm){padding:0;background:#666}.clm{min-height:100%;display:flex;flex-direction:column;color:#fff}#chap .clm h1{display:block;flex:none;margin:0;background:#3f8f28;font-size:19px;font-weight:700;letter-spacing:0;text-align:center;padding:10px}
+.cml{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:12px 14px}
+.cmr{position:relative;width:min(100% - 160px,390px)}.cm{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:44px;border-radius:0;background:#404040;color:#5aa5f7;font-size:16px;font-weight:700;text-transform:uppercase;text-align:center;padding:6px 10px}
+.cm.opt,.cm.done{color:#fff}.cm.done{background:#000}.cmr.nx{width:100%;max-width:1160px}.nx .cm{min-height:68px;font-size:22px;box-shadow:inset 0 0 0 2px #5aa5f7}
+.crs{position:absolute;right:100%;top:0;bottom:0;width:78px;border-radius:0;background:#505050;color:#fff;font-size:15px;border-right:1px solid #8a8a8a}.nx .crs{right:auto;left:2px;top:2px;bottom:2px;z-index:1}
+@media(max-width:600px){.cm{font-size:14.5px}.cmr{width:calc(100% - 156px)}.clh{padding:8px 84px}}
+@container(max-width:600px){#tsc text{font-size:33px}#tsc .o,#tsc .l:not(.k){display:none}#tsc{margin:14px 0}}
+.pie{width:22px;height:22px;border-radius:50%;background:conic-gradient(#4c9cf5 calc(100% - var(--p)),#62d042 0)}
+.cmf{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px}.cmf button{background:#404040;color:#fff;border-radius:4px;padding:0 14px;min-height:46px;font-size:15px}.cmf .tr{margin-left:auto;text-transform:uppercase}
 .pg a.ref{border-bottom:2px solid var(--ac);background:color-mix(in srgb,var(--ac),transparent 88%)}
 .txt{position:absolute;top:0;transform-origin:0 0;line-height:1;text-align:initial;z-index:1;-webkit-text-size-adjust:none;forced-color-adjust:none}
 .txt span,.txt br{position:absolute;color:transparent;white-space:pre;cursor:text;transform-origin:0 0}
@@ -284,7 +313,7 @@ details[open]>summary::before{transform:rotate(45deg)}
       <div id="mansw"><div class="mans" id="mans"></div><button class="add" id="addb">Ajouter un PDF</button></div>
       <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
       <div id="prog" class="hide"><span id="progt"></span><div class="bar"><i id="progb"></i></div></div>
-      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">30/12/2026 10:05</span></p>
+      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">30/12/2026 10:23</span></p>
     </div>
   </section>
 
