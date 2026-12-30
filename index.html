@@ -41,6 +41,8 @@ html.ios{--st:calc(env(safe-area-inset-top,0px) + min(36px,env(safe-area-inset-t
 @media(display-mode:standalone){#cap2{display:block}}
 *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}#sl{scrollbar-color:transparent transparent}@media(hover:hover){#sl:hover{scrollbar-color:var(--line) transparent}}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:calc(76px + var(--sl)) minmax(0,1fr);padding-top:var(--st)}
+/* PC : la page suit toujours la fenêtre, même agrandie après l'ouverture */
+@media(hover:hover) and (pointer:fine){body{position:fixed;inset:0;height:auto}}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;border-radius:10px;min-height:44px;min-width:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 /* survol réservé à la souris : au toucher, iOS le laisse collé sur l'élément passé sous le doigt */
@@ -55,7 +57,7 @@ h1,h2,h3,p{margin:0}
 #rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px calc(12px + var(--sb)) calc(8px + var(--sl))}
 #rail button{flex-direction:column;gap:3px;width:60px;min-height:56px;padding:6px 0;font-size:12px;font-weight:500;color:var(--mute);border-radius:14px}
 #rail button[aria-current=true]{background:var(--tint);color:var(--ac)}
-#rail .sp{flex:1}
+#rail .sp{flex:none;width:32px;height:1px;margin:8px 0;background:var(--line)}
 #mt{display:contents}
 #mt b{font-size:14px;font-weight:700;letter-spacing:-.01em}
 
@@ -227,7 +229,7 @@ details[open]>summary::before{transform:rotate(45deg)}
 @media(hover:hover){.pg a:hover{background:color-mix(in srgb,var(--ac),transparent 80%)}}
 .pg .mk{position:absolute;left:0;width:4px;border-radius:2px;background:var(--c)}
 .pg a{z-index:2}
-#rem{background:var(--card);border-radius:18px;padding:16px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}#rem form{display:flex;gap:8px;margin-left:auto;flex:0 1 380px}#rem input{flex:1;font-size:16px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}#rem .go{background:var(--ac);color:var(--card);font-weight:600;border-radius:12px;padding:0 18px;margin-left:auto}#rem p{flex-basis:100%;color:light-dark(#b42318,#ff8a80)}
+#rem{background:var(--card);border-radius:18px;padding:16px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}#rem form{display:flex;gap:8px;margin-left:auto;flex:0 1 380px}#rem input{flex:1;font-size:16px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}#rem .go{background:var(--ac);color:var(--card);font-weight:600;border-radius:12px;padding:0 18px;margin-left:auto}#rem.sm{background:none;padding:0 4px;justify-content:center;color:var(--mute);font-size:14px}#rem.sm b{font-weight:400}#rem.sm form{margin:0;flex:none}#rem.sm .go{background:none;color:var(--ac)}#rem p{flex-basis:100%;color:light-dark(#b42318,#ff8a80)}
 @media(max-width:600px){#rem form{flex:1 1 100%;margin:0}}
 /* checklist interactive : toujours sur fond noir */
 #view.clv:not(.nav){grid-template-columns:0 0 minmax(0,1fr)}#view.clv:not(.nav) #side,#view.clv:not(.nav) #grip{display:none}
@@ -316,7 +318,7 @@ details[open]>summary::before{transform:rotate(45deg)}
       <div id="mansw"><div class="mans" id="mans"></div><button class="add" id="addb">Ajouter un PDF</button></div>
       <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
       <div id="prog" class="hide"><span id="progt"></span><div class="bar"><i id="progb"></i></div></div>
-      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">30/12/2026 11:58</span></p>
+      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">30/12/2026 14:19</span></p>
     </div>
   </section>
 

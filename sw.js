@@ -1,5 +1,5 @@
 /* OPSLib : service worker. Coquille de l'app en cache, PDF servis depuis le cache (avec Range) pour le hors ligne. */
-const V = 'balise-847d58a781', DOCS = 'balise-docs';
+const V = 'balise-bde4449f98', DOCS = 'balise-docs';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'vendor/pdf.min.js', 'vendor/pdf.worker.min.js'];
 // « reload » : jamais une copie périmée du cache du navigateur

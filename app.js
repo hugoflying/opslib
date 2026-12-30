@@ -212,8 +212,8 @@ async function syncRemote(code, asked) {
   try {
     rurl = await openUrl(code);
     const list = (await rget('manifest.json', code)).docs, skip = asked ? [] : ls('rskip', []);
-    lsSet('rcode', code); if (asked) lsSet('rskip', []);
-    const todo = list.filter(m => !skip.includes(m.id) && !docs.some(d => d.id === m.id ? d.v === m.v : d.size === m.size && d.pages === m.pages)), total = todo.reduce((a, m) => a + m.size, 0);
+    lsSet('rcode', code); lsSet('rsizes', list.map(m => m.size)); if (asked) lsSet('rskip', []);
+    const todo = list.filter(m => !skip.includes(m.id) && !skip.includes(m.size) && !docs.some(d => d.id === m.id ? d.v === m.v : d.size === m.size && d.pages === m.pages)), total = todo.reduce((a, m) => a + m.size, 0);
     if (todo.length) { navigator.storage?.persist?.().catch(() => {}); lock = await navigator.wakeLock?.request('screen').catch(() => null); }
     let done = 0; renderLib();
     for (const m of todo) {
@@ -240,7 +240,8 @@ const hasRemote = () => REMOTE && !remote.on && !docs.some(d => d.src === 'bundl
 function renderRemote() {
   const e = $('rem'), show = hasRemote(), code = ls('rcode', null); e.classList.toggle('hide', !show); if (!show) return;
   if (document.activeElement === $('rc') && !remote.err) return;
-  e.innerHTML = `<b>${code ? 'Manuels par défaut' : 'Télécharger les manuels par défaut'}</b><form id="rf">${code ? '' : '<input id="rc" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code d\'accès" aria-label="Code d\'accès">'}<button class="go">${code ? 'Reprendre' : 'Télécharger'}</button></form>${remote.err ? `<p role="alert">${esc(remote.err)}</p>` : ''}`;
+  const gone = ls('rskip', []).length, sm = code && !remote.err; e.classList.toggle('sm', !!sm); if (sm) $('mansw').after(e); else $('mansw').before(e);
+  e.innerHTML = `<b>${sm ? (gone > 1 ? gone + ' manuels par défaut retirés' : '1 manuel par défaut retiré') : code ? 'Manuels par défaut' : 'Télécharger les manuels par défaut'}</b><form id="rf">${code ? '' : '<input id="rc" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code d\'accès" aria-label="Code d\'accès">'}<button class="go">${sm ? 'Remettre' : code ? 'Reprendre' : 'Télécharger'}</button></form>${remote.err ? `<p role="alert">${esc(remote.err)}</p>` : ''}`;
   $('rf').onsubmit = ev => { ev.preventDefault(); const c = code || $('rc').value.trim(); if (c) { document.activeElement?.blur(); syncRemote(c, true); renderRemote(); } };
 }
 
@@ -983,7 +984,7 @@ sortable($('mans'), '.man'); sortable($('mt'), 'button');
 $('addb').onclick = () => $('file').click();
 $('mans').addEventListener('click', e => {
   const t = e.target.closest('[data-del]'); if (!t) return; const d = byId(t.dataset.del);
-  ask(`Retirer ${d.short} de cet appareil ?`, async () => { try { await idb.del(d.id); } catch {} if (d.id.startsWith('r-')) lsSet('rskip', [...ls('rskip', []), d.id]); opened.get(d.id)?.destroy(); opened.delete(d.id); docs = docs.filter(x => x !== d); if (V.d === d) { stopRender(); V.d = V.pdf = null; V.mode = ''; } hist = hist.filter(h => h.id !== d.id); hpos = hist.length; showLib(); });
+  ask(`Retirer ${d.short} de cet appareil ?`, async () => { try { await idb.del(d.id); } catch {} if (REMOTE && d.id.startsWith('r-') || ls('rsizes', []).includes(d.size)) lsSet('rskip', [...new Set([...ls('rskip', []), d.size])]); opened.get(d.id)?.destroy(); opened.delete(d.id); docs = docs.filter(x => x !== d); if (V.d === d) { stopRender(); V.d = V.pdf = null; V.mode = ''; } hist = hist.filter(h => h.id !== d.id); hpos = hist.length; showLib(); });
 });
 $('file').onchange = e => { importFiles([...e.target.files]); e.target.value = ''; };
 $('lib').addEventListener('dragover', e => { e.preventDefault(); $('addb').classList.add('drag'); });
