@@ -1,5 +1,5 @@
 /* OPSLib : service worker. Coquille de l'app en cache, PDF servis depuis le cache (avec Range) pour le hors ligne. */
-const V = 'balise-109a659396', DOCS = 'balise-docs';
+const V = 'balise-847d58a781', DOCS = 'balise-docs';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'vendor/pdf.min.js', 'vendor/pdf.worker.min.js'];
 // « reload » : jamais une copie périmée du cache du navigateur
@@ -19,6 +19,7 @@ async function ranged(resp, range) {
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin !== location.origin && !/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return; // stockage privé : jamais en cache ici
   if (url.origin === location.origin && /\/docs\/[^/]+\.pdf$/i.test(url.pathname)) {
     e.respondWith((async () => {
       const hit = await (await caches.open(DOCS)).match(url.href);

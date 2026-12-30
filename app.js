@@ -134,7 +134,7 @@ async function loadDocs() {
   docs = [];
   try { const r = await fetch('docs.json', { cache: 'no-cache' }); if (r.ok) (await r.json()).docs.forEach(d => docs.push(prep({ ...d, src: 'bundle' }))); } catch {}
   try { (await idb.all()).sort((a, b) => a.added - b.added).forEach(d => { if (!byId(d.id)) docs.push(prep({ ...d, src: 'local' })); }); } catch {}
-  sortDocs(); renderLib(); renderTabs(); resume(); cacheBundled();
+  sortDocs(); renderLib(); renderTabs(); resume(); cacheBundled(); syncRemote(ls('rcode', null));
 }
 
 /* ---------- import d'un PDF ---------- */
@@ -182,6 +182,66 @@ async function importFiles(files) {
 function progress(t, f) {
   $('prog').classList.toggle('hide', !t);
   if (t) { $('progt').textContent = t; $('progb').style.width = Math.round((f || 0) * 100) + '%'; }
+}
+
+/* ---------- manuels par défaut : stockage privé, protégé par un code tapé une fois par appareil ----------
+   Ni le code ni l'adresse du stockage ne sont lisibles ici : REMOTE est l'adresse chiffrée avec le code. Les PDF sont téléchargés par morceaux puis gardés sur l'appareil comme ceux ajoutés à la main. */
+const REMOTE = '7kpuhnMHtdK/xbR7Se0v9oZ5l2TRLJA8UmorduRmwvc8+lm+uRxxwmr/4nY0gvG3EzOj+YfF9WPw9GYzOsGyH4FTQGXTprL47jm7GebnoMTpNIe0AUtDErlbPww=';
+const remote = { on: false, err: '' }, PART = 8 << 20;
+let rurl = null;
+const bad = () => Object.assign(new Error('code'), { code: 1 });
+async function openUrl(code) {
+  const b = Uint8Array.from(atob(REMOTE), c => c.charCodeAt(0)), raw = new TextEncoder().encode(code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+  try {
+    const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: b.slice(0, 16) }, await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, k, b.slice(28)));
+  } catch { throw bad(); }
+}
+async function rget(key, code, range) {
+  for (let k = 0; ; k++) {
+    try {
+      const r = await fetch(rurl + '/' + key, { headers: { 'X-Code': code, ...(range ? { Range: range } : {}) }, cache: 'no-store' });
+      if (r.status === 401) throw bad();
+      if (!r.ok) throw new Error(r.status); return range ? await r.blob() : await r.json();
+    } catch (e) { if (e.code || k > 2) throw e; await new Promise(z => setTimeout(z, 800 * 2 ** k)); }
+  }
+}
+async function syncRemote(code, asked) {
+  if (!REMOTE || remote.on || !code || docs.some(d => d.src === 'bundle')) return;
+  remote.on = true; remote.err = ''; let lock;
+  try {
+    rurl = await openUrl(code);
+    const list = (await rget('manifest.json', code)).docs, skip = asked ? [] : ls('rskip', []);
+    lsSet('rcode', code); if (asked) lsSet('rskip', []);
+    const todo = list.filter(m => !skip.includes(m.id) && !docs.some(d => d.id === m.id ? d.v === m.v : d.size === m.size && d.pages === m.pages)), total = todo.reduce((a, m) => a + m.size, 0);
+    if (todo.length) { navigator.storage?.persist?.().catch(() => {}); lock = await navigator.wakeLock?.request('screen').catch(() => null); }
+    let done = 0; renderLib();
+    for (const m of todo) {
+      const parts = [];
+      for (let a = 0; a < m.size; a += PART) {
+        progress(`Téléchargement de ${m.short} : ${Math.round((done + a) / 1e6)} / ${Math.round(total / 1e6)} Mo`, (done + a) / total);
+        const b = await rget(m.key, code, `bytes=${a}-${Math.min(m.size, a + PART) - 1}`); if (b.size !== Math.min(PART, m.size - a)) throw new Error('taille'); parts.push(b);
+      }
+      const { key, ...meta } = m; meta.added = Date.now();
+      await idb.putBlob(m.id, new Blob(parts, { type: 'application/pdf' })); await idb.put(meta);
+      done += m.size; opened.get(m.id)?.destroy(); opened.delete(m.id);
+      const k = docs.findIndex(d => d.id === m.id), d = prep({ ...structuredClone(meta), src: 'local' });
+      if (k < 0) docs.push(d); else docs[k] = d;
+      sortDocs(); renderLib(); if (V.d?.id !== m.id) renderTabs();
+    }
+    if (todo.length) toast('Manuels prêts, même sans réseau'); else if (asked) toast('Tous les manuels sont déjà là');
+  } catch (e) {
+    remote.err = e.code ? 'Code incorrect' : navigator.onLine === false ? 'Pas de réseau' : e.name === 'QuotaExceededError' ? 'Plus assez de place sur cet appareil' : 'Téléchargement interrompu, réessayez';
+    if (e.code) lsSet('rcode', null); if (asked || !e.code) console.warn(e);
+  }
+  remote.on = false; progress(null); lock?.release().catch(() => {}); renderLib(); applyUpdate();
+}
+const hasRemote = () => REMOTE && !remote.on && !docs.some(d => d.src === 'bundle') && (!ls('rcode', null) || remote.err || ls('rskip', []).length);
+function renderRemote() {
+  const e = $('rem'), show = hasRemote(), code = ls('rcode', null); e.classList.toggle('hide', !show); if (!show) return;
+  if (document.activeElement === $('rc') && !remote.err) return;
+  e.innerHTML = `<b>${code ? 'Manuels par défaut' : 'Télécharger les manuels par défaut'}</b><form id="rf">${code ? '' : '<input id="rc" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code d\'accès" aria-label="Code d\'accès">'}<button class="go">${code ? 'Reprendre' : 'Télécharger'}</button></form>${remote.err ? `<p role="alert">${esc(remote.err)}</p>` : ''}`;
+  $('rf').onsubmit = ev => { ev.preventDefault(); const c = code || $('rc').value.trim(); if (c) { document.activeElement?.blur(); syncRemote(c, true); renderRemote(); } };
 }
 
 /* ---------- PDF intégrés : cache hors ligne ---------- */
@@ -253,6 +313,7 @@ function renderLib() {
   $('mans').innerHTML = docs.map(d => `<div class="man" style="--c:${esc(d.color)}"><button class="hd" data-folder="${esc(d.id)}" data-i="${d.top}"><b>${esc(d.short)}</b><span>${esc(nameOf(d))}</span>
     <small>${esc([revOf(d) && 'Révision du ' + revOf(d), off[offline[d.id]]].filter(Boolean).join(' · ') || d.pages + ' pages')}</small></button>
     ${d.src === 'local' ? `<button class="del" data-del="${esc(d.id)}" aria-label="Retirer ${esc(d.short)}">${X}</button>` : ''}</div>`).join('');
+  renderRemote();
   $('addb').textContent = docs.length ? 'Ajouter un PDF' : 'Ajouter vos manuels PDF, ou les glisser ici';
 }
 function renderTabs() {
@@ -922,7 +983,7 @@ sortable($('mans'), '.man'); sortable($('mt'), 'button');
 $('addb').onclick = () => $('file').click();
 $('mans').addEventListener('click', e => {
   const t = e.target.closest('[data-del]'); if (!t) return; const d = byId(t.dataset.del);
-  ask(`Retirer ${d.short} de cet appareil ?`, async () => { try { await idb.del(d.id); } catch {} opened.get(d.id)?.destroy(); opened.delete(d.id); docs = docs.filter(x => x !== d); if (V.d === d) { stopRender(); V.d = V.pdf = null; V.mode = ''; } hist = hist.filter(h => h.id !== d.id); hpos = hist.length; showLib(); });
+  ask(`Retirer ${d.short} de cet appareil ?`, async () => { try { await idb.del(d.id); } catch {} if (d.id.startsWith('r-')) lsSet('rskip', [...ls('rskip', []), d.id]); opened.get(d.id)?.destroy(); opened.delete(d.id); docs = docs.filter(x => x !== d); if (V.d === d) { stopRender(); V.d = V.pdf = null; V.mode = ''; } hist = hist.filter(h => h.id !== d.id); hpos = hist.length; showLib(); });
 });
 $('file').onchange = e => { importFiles([...e.target.files]); e.target.value = ''; };
 $('lib').addEventListener('dragover', e => { e.preventDefault(); $('addb').classList.add('drag'); });

@@ -227,6 +227,8 @@ details[open]>summary::before{transform:rotate(45deg)}
 @media(hover:hover){.pg a:hover{background:color-mix(in srgb,var(--ac),transparent 80%)}}
 .pg .mk{position:absolute;left:0;width:4px;border-radius:2px;background:var(--c)}
 .pg a{z-index:2}
+#rem{background:var(--card);border-radius:18px;padding:16px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}#rem form{display:flex;gap:8px;margin-left:auto;flex:0 1 380px}#rem input{flex:1;font-size:16px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}#rem .go{background:var(--ac);color:var(--card);font-weight:600;border-radius:12px;padding:0 18px;margin-left:auto}#rem p{flex-basis:100%;color:light-dark(#b42318,#ff8a80)}
+@media(max-width:600px){#rem form{flex:1 1 100%;margin:0}}
 /* checklist interactive : toujours sur fond noir */
 #view.clv:not(.nav){grid-template-columns:0 0 minmax(0,1fr)}#view.clv:not(.nav) #side,#view.clv:not(.nav) #grip{display:none}
 #view #pages:has(.clq){background:#000;padding-inline:10px}.clq{container-type:inline-size}
@@ -310,10 +312,11 @@ details[open]>summary::before{transform:rotate(45deg)}
     <div class="wrap">
       <button class="find" id="find2"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg>Chercher une section</button>
       <div id="inst" class="hide"><img src="icon-192.png" alt="" width="40" height="40"><p id="instt">Installez OPSLib pour l'ouvrir comme une application, même sans réseau.</p><button id="instb">Installer l'appli</button></div>
+      <div id="rem" class="hide"></div>
       <div id="mansw"><div class="mans" id="mans"></div><button class="add" id="addb">Ajouter un PDF</button></div>
       <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
       <div id="prog" class="hide"><span id="progt"></span><div class="bar"><i id="progb"></i></div></div>
-      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">30/12/2026 10:23</span></p>
+      <p class="note">Les PDF restent sur cet appareil. Outil de consultation personnel, sans lien avec Airbus : la documentation officielle à jour fait foi.<br>Version <span id="ver">30/12/2026 11:58</span></p>
     </div>
   </section>
 
