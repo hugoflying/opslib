@@ -5,7 +5,22 @@ const pdfjs = window.pdfjsLib;
 pdfjs.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 const FONTS = new URL('vendor/standard_fonts/', location.href).href;
 const PALETTE = ['#1240e0', '#0f8a7e', '#e11d48', '#6d28d9', '#c2410c', '#0369a1'];
-const KNOWN = { FCOM: '#1240e0', FCTM: '#0f8a7e', QRH: '#e11d48' };
+const KNOWN = { FCOM: '#1240e0', FCTM: '#0f8a7e', QRH: '#e11d48', MEL: '#6d28d9', 'C/L': '#c2410c', SOP: '#0369a1' };
+/* PDF connus mais sans signets (pages en image) : leur sommaire est décrit ici, reconnu à la taille exacte du fichier.
+   Chaque section donne sa page et son cadre [gauche, haut, droite, bas], en fraction de la page. */
+const TPL = [
+  { size: 212632, pages: 1, short: 'C/L', name: 'Normal Checklist', fit: 620, title: 'NORMAL CHECKLIST - 23 NOV 21', secs: [
+    ['Full checklist', 1],
+    ['Cockpit preparation', 1, .066, .109, .504, .237], ['Before start', 1, .066, .2365, .504, .3455], ['After start', 1, .066, .3455, .504, .4545], ['Taxi', 1, .066, .4545, .504, .6765], ['Line-up', 1, .066, .6765, .504, .768],
+    ['Departure change', 1, .504, .109, .942, .219], ['Approach', 1, .504, .2185, .942, .3455], ['Landing', 1, .504, .3455, .942, .479], ['After landing', 1, .504, .4785, .942, .533], ['Parking', 1, .504, .5325, .942, .642], ['Securing the aircraft', 1, .504, .641, .942, .751],
+    ['Takeoff CG / Trim pos', 1, .066, .78, .942, .968]] },
+  { size: 7768675, pages: 7, short: 'SOP', name: 'SOP Flow Patterns', fit: 820, photo: true, title: 'A320 FLOW PATTERNS - 09 NOV 21', secs: [
+    ['Overhead panel scan', 1, .08, .48, .93, .935], ['Center instrument panel and pedestal scan', 2, .08, .072, .93, .49], ['Cockpit preparation (second part)', 2, .08, .491, .93, .925],
+    ['Before start', 3, .13, .078, .83, .498], ['After start', 3, .13, .498, .83, .943], ['Taxi', 4, .13, .088, .83, .513], ['Line-up', 4, .13, .513, .83, .947],
+    ['Acceleration', 5, .13, .071, .83, .5185], ['At 10 000 ft AAL (climb)', 5, .13, .5185, .83, .951], ['At 10 000 ft AAL (descent)', 6, .13, .071, .83, .505], ['After landing', 6, .13, .505, .83, .9505],
+    ['Go-around acceleration altitude', 7, .13, .075, .78, .552], ['Parking', 7, .13, .552, .78, .9515]] }
+];
+const tplOf = d => TPL.find(t => t.size === d.size && t.pages === d.pages);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 // les clés de stockage gardent l'ancien nom (balise) pour ne pas perdre favoris et PDF déjà ajoutés
@@ -64,13 +79,15 @@ function evenCase(d) {
   };
   d.nodes.forEach((x, i) => {
     if (i === 0 || !caps(x[1])) return;
-    for (let p = i; p >= 0; p = d.parent[p]) if (/abnormal/i.test(d.nodes[p][1])) return;
+    for (let p = i; p >= 0; p = d.parent[p]) if (/abnormal|^mel entries/i.test(d.nodes[p][1])) return;
     const [c, t] = splitCode(x[1]); let first = true;
     const n = t.replace(W, w => { const v = word(w, first); first = false; return v; });
     x[1] = c ? c + ' ' + n : n;
   });
 }
 function prep(d) {
+  const t = !d.nodes.length && tplOf(d);
+  if (t) { Object.assign(d, { short: t.short, name: t.name, photo: t.photo, fit: t.fit, tpl: true }); d.nodes = [[0, t.title, 1], ...t.secs.map(([n, p, ...box]) => [1, n, p, box.length ? box : null])]; }
   const N = d.nodes, n = N.length;
   d.parent = new Int32Array(n).fill(-1); d.end = new Int32Array(n);
   const stack = [];
@@ -99,13 +116,14 @@ function sectionAt(d, page) {
   return r < 0 ? -1 : s[r][1];
 }
 function splitCode(t) {
-  const m = /^(\[[^\]]{1,12}\]|\d{2}(?:[-_][0-9A-Z]{2,5}){0,3})\s+(.+)$/.exec(t);
+  const m = /^(\[[^\]]{1,12}\]|\d{2}(?:[-_][0-9A-Z]{2,5}){0,3}(?:\([A-Z]\))*)\s+(.+)$/.exec(t);
   return m ? [m[1], m[2]] : ['', t];
 }
 // un repère entre crochets ([QRH], [MEM]…) devient une étiquette après le titre, un numéro reste devant
 const titleHTML = t => { const [c, r] = splitCode(t), tag = c?.[0] === '[', s = `<span class="t">${esc(r)}</span>`; return !c ? s : tag ? `${s}<span class="tag">${esc(c.slice(1, -1))}</span>` : `<span class="code">${esc(c)}</span>${s}`; };
 const numOf = t => { const c = splitCode(t)[0]; return c && c[0] !== '[' ? c : ''; };
 function shortOf(name) {
+  if (/normal[ _-]*check[ _-]*list/i.test(name)) return 'C/L';
   const m = /(FCOM|FCTM|QRH|MEL|CDL|AFM|OM[ -_]?[A-D]|SOP)/i.exec(name);
   return m ? m[1].toUpperCase().replace(/[ _]/, '-') : name.replace(/\.pdf$/i, '').slice(0, 6).toUpperCase();
 }
@@ -147,13 +165,13 @@ async function importFiles(files) {
       const ol = await pdf.getOutline();
       let total = 0; (function c(a) { for (const x of a || []) { total++; c(x.items); } })(ol);
       const nodes = await flatten(pdf, ol, 0, [], k => progress(`Lecture des signets de ${f.name} : ${k} / ${total}`, k / Math.max(total, 1)));
-      const short = shortOf(f.name), used = docs.map(d => d.color);
+      const short = (!nodes.length && tplOf({ size: f.size, pages: pdf.numPages })?.short) || shortOf(f.name), used = docs.map(d => d.color);
       const meta = { id: 'l' + Date.now().toString(36), short, name: f.name.replace(/\.pdf$/i, ''), color: KNOWN[short] && !used.includes(KNOWN[short]) ? KNOWN[short] : PALETTE.find(c => !used.includes(c)) || PALETTE[docs.length % PALETTE.length], size: f.size, pages: pdf.numPages, nodes, added: Date.now() };
       let saved = true;
       try { await idb.putBlob(meta.id, f); await idb.put(meta); } catch { saved = false; }
       const d = prep({ ...meta, src: 'local', blob: saved ? null : f });
       docs.push(d); opened.set(d.id, pdf);
-      toast(nodes.length ? `${short} ajouté : ${nodes.length} signets` : `${short} ajouté, mais ce PDF n'a pas de signets`);
+      toast(d.tpl ? `${short} ajouté : ${d.nodes.length - 1} sections` : nodes.length ? `${short} ajouté : ${nodes.length} signets` : `${short} ajouté, mais ce PDF n'a pas de signets`);
       if (!saved) setTimeout(() => toast('Stockage indisponible ici : le PDF devra être rechargé la prochaine fois'), 2800);
     } catch (e) { toast(`Impossible de lire ${f.name}`); console.error(e); }
   }
@@ -184,7 +202,7 @@ async function cacheBundled() {
 
 /* ---------- accueil ---------- */
 const SKIP = /^(front matter|preliminary pages|back-cover)/i;
-const FULL = { FCOM: 'Flight Crew Operating Manual', FCTM: 'Flight Crew Techniques Manual', QRH: 'Quick Reference Handbook' };
+const FULL = { FCOM: 'Flight Crew Operating Manual', FCTM: 'Flight Crew Techniques Manual', QRH: 'Quick Reference Handbook', MEL: 'Minimum Equipment List' };
 const revOf = d => (/\d{1,2} [A-Z]{3} \d{2,4}/.exec(d.nodes[0]?.[1] || '') || [''])[0];
 const nameOf = d => FULL[d.short] || d.name;
 /* ordre des manuels choisi par l'utilisateur ; un manuel jamais déplacé reste à la fin */
@@ -341,7 +359,7 @@ function histMove(k) {
 }
 function enter(d, i, mode) {
   V.token++; V.mode = mode; V.sec = i;
-  if (V.d !== d) { V.d = d; V.pdf = null; V.els = []; }
+  if (V.d !== d) { V.d = d; V.pdf = null; V.els = []; applyTheme(); }
   $('view').style.setProperty('--c', d.color);
   $('lib').classList.add('hide'); $('view').classList.remove('hide');
   $('chap').classList.toggle('hide', mode === 'read'); $('pages').classList.toggle('hide', mode !== 'read');
@@ -433,7 +451,7 @@ function renderPane(d, sel, P, target, solo) {
   }
   const pr = K.filter(pre); if (pr.length) html += `<div class="prel">${pr.map(k => leaf(k) ? row(k) : body(k)).join('')}</div>`;
   $('chap').innerHTML = sel < 0 ? '' : `<div class="in">${solo ? '' : `<button class="up" data-node="${P.list}">${BACK}${esc(P.list === d.top ? d.short : T(P.list))}</button>`}
-    <header><h1>${titleHTML(T(sel))}</h1>${isDir(d, sel) && sel !== d.top ? `<button class="all" data-readall="${sel}">Lire tout à la suite</button>` : ''}${main.some(k => !leaf(k)) ? '<button class="all alt" id="foldall"></button>' : ''}</header>${html}</div>`;
+    <header><h1>${d.tpl && sel === d.top ? esc(d.name) : titleHTML(T(sel))}</h1>${isDir(d, sel) && sel !== d.top ? `<button class="all" data-readall="${sel}">Lire tout à la suite</button>` : ''}${main.some(k => !leaf(k)) ? '<button class="all alt" id="foldall"></button>' : ''}</header>${html}</div>`;
   foldLabel(); $('chap').scrollTop = 0;
   if (target !== sel) $('chap').querySelector(`[data-g="${target}"]`)?.scrollIntoView();
 }
@@ -451,7 +469,7 @@ function showCur() {
    Un signet ne donne que la page. On retrouve son titre dans le texte pour savoir à quelle hauteur il commence.
    Si la section suivante débute en milieu de page, cette page contient aussi la fin de la section lue : on la garde.
    Dans le doute, on la garde aussi. */
-const flat = s => norm(s).replace(/[^a-z0-9]/g, '');
+const flat = s => norm(s).replace(/\+/g, 'plus').replace(/[^a-z0-9]/g, '');
 const lineCache = new WeakMap();
 async function pageLines(pdf, p) {
   let m = lineCache.get(pdf); if (!m) lineCache.set(pdf, m = new Map());
@@ -466,12 +484,15 @@ async function pageLines(pdf, p) {
   m.set(p, out); return out;
 }
 async function headingY(d, pdf, i) {
-  const t = d.nodes[i][1], want = new Set([flat(t), flat(t.replace(/^\[[^\]]*\]\s*/, '')), flat(t.replace(/\((if installed)\)/i, ''))].filter(x => x.length > 1));
+  const t = d.nodes[i][1], want = new Set([flat(t), flat(t.replace(/^\[[^\]]*\]\s*/, '')), flat(t.replace(/\((if installed)\)/i, '')), 'ecamalert' + flat(t)].filter(x => x.length > 1));
   const { rows } = await pageLines(pdf, d.nodes[i][2]);
   let y = null; for (const l of rows) if (want.has(flat(l.r.join(''))) || l.r.some(s => want.has(flat(s)))) y = l.y;
+  // titre sur plusieurs lignes (MEL) : on se repère à son numéro
+  const c = splitCode(t)[0]; if (y === null && /^\d\d(-\w+){2}/.test(c)) for (const l of rows) { const f = flat(l.r[0]); if (l.y > .1 && f.length >= Math.min(7, flat(c).length) && flat(c).startsWith(f)) { y = l.y; break; } }
   return y;
 }
 async function bounds(d, pdf, i) {
+  if (d.tpl) { const p = d.nodes[i][2]; return isDir(d, i) ? { a: 1, b: d.pages, y0: null, y1: null, clip: null } : { a: p, b: p, y0: null, y1: null, clip: d.nodes[i][3] }; }
   const a = d.nodes[i][2] || 1, N = d.nodes, r = { a, b: d.pages, y0: isDir(d, i) ? null : await headingY(d, pdf, i).catch(() => null), y1: null };
   let j = isDir(d, i) ? d.end[i] : i + 1; while (j < N.length && !(N[j][2] >= a)) j++;
   if (j >= N.length) return r;
@@ -499,6 +520,7 @@ async function openSection(id, i, page, opts = {}) {
     if (tok !== V.token) return;
     V.base = { w: vp.width, h: vp.height }; V.pdf = pdf;
   }
+  V.clip = null;
   const r = V.whole ? { a: 1, b: V.pdf.numPages, y0: null, y1: null } : await bounds(d, V.pdf, i);
   if (tok !== V.token) return;
   Object.assign(V, r); V.b = Math.min(V.b, V.pdf.numPages);
@@ -511,6 +533,7 @@ const CROP = .9;
 const cropped = () => !V.orig && $('pages').classList.contains('inv');
 function computeScale() {
   const box = $('pages'), W = box.clientWidth - 24, cols = V.dual ? 2 : 1;
+  if (V.clip) return Math.max(.2, Math.min(W, V.d.fit) / ((V.clip[2] - V.clip[0]) * V.base.w) * V.zoom);
   const pw = V.base.w * (cropped() ? CROP : 1), max = V.dual ? 760 : cropped() ? 900 : 1000;
   return Math.max(.2, Math.min((W - (cols - 1) * 20) / cols, max) / pw * V.zoom);
 }
@@ -519,13 +542,13 @@ function stopRender() { io?.disconnect(); V.live.forEach(x => x.task?.cancel());
 function build() {
   stopRender();
   const box = $('pages'), d = V.d; V.scale = computeScale();
-  const w = Math.round(V.base.w * (cropped() ? CROP : 1) * V.scale), h = Math.round(V.base.h * V.scale);
+  const c = V.clip, w = Math.round(V.base.w * (c ? c[2] - c[0] : cropped() ? CROP : 1) * V.scale), h = Math.round(V.base.h * (c ? c[3] - c[1] : 1) * V.scale);
   let html = ''; for (let p = V.a; p <= V.b; p++) html += `<div class="pg" data-p="${p}" style="width:${w}px;height:${h}px"></div>`;
   if (!V.whole) {
     const n = neighbor(1), v = neighbor(-1);
     html += `<div class="nexts">${v >= 0 ? `<button data-nav="-1"><small>Précédente</small>${esc(d.nodes[v][1])}</button>` : ''}${n >= 0 ? `<button class="r" data-nav="1"><small>Suivante</small>${esc(d.nodes[n][1])}</button>` : ''}</div>`;
   }
-  box.classList.toggle('dual', V.dual); box.innerHTML = html;
+  box.classList.toggle('dual', V.dual && !c); box.innerHTML = html;
   V.els = [...box.querySelectorAll('.pg')];
   io = new IntersectionObserver(es => { for (const e of es) { const p = +e.target.dataset.p; if (e.isIntersecting) renderPage(p, e.target); else unrender(p); } }, { root: box, rootMargin: '100% 0px' });
   V.els.forEach(el => io.observe(el));
@@ -567,6 +590,13 @@ async function renderPage(p, el) {
     src.width = Math.floor(vp.width * dpr); src.height = Math.floor(vp.height * dpr);
     rec.task = page.render({ canvasContext: src.getContext('2d', { alpha: false, willReadFrequently: true }), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null });
     await rec.task.promise; if (!ok()) return;
+    if (V.clip) { // une seule section de la page, agrandie
+      const [x0, y0, x1, y1] = V.clip, W = src.width, H = src.height, cv = document.createElement('canvas');
+      cv.width = Math.round((x1 - x0) * W); cv.height = Math.round((y1 - y0) * H);
+      cv.getContext('2d', { alpha: false }).drawImage(src, -Math.round(x0 * W), -Math.round(y0 * H));
+      if ($('pages').classList.contains('inv')) darken(cv);
+      el.textContent = ''; el.appendChild(cv); return;
+    }
     let cv = src, left = 0, k = 1, g0 = src.height, cut = 0;
     if (cropped()) {
       const b = inkBox(src), W = Math.round(V.base.w * CROP * scale * dpr), ink = b.r - b.l;
@@ -592,6 +622,7 @@ async function renderPage(p, el) {
       const e = V.a === V.b && V.y1 !== null ? my(V.y1 * vp.height) - 8 : t + 26 * scale; m.style.cssText = `top:${t}px;height:${Math.max(12, e - t)}px`; el.appendChild(m);
     }
     await textLayer(page, vp, el, { left: left / dpr, g0: g0 / dpr, cut: cut / dpr, k }, ok); if (!ok()) return;
+    if (V.d.short === 'MEL') melLinks(V.d, await page.getTextContent(), vp, el, mx, my); if (!ok()) return;
     for (const an of await page.getAnnotations({ intent: 'display' })) {
       if (an.subtype !== 'Link' || (!an.dest && !an.url)) continue;
       const [x1, y1, x2, y2] = vp.convertToViewportRectangle(an.rect), a = document.createElement('a'), t = my(Math.min(y1, y2));
@@ -600,6 +631,36 @@ async function renderPage(p, el) {
       if (ok()) el.appendChild(a);
     }
   } catch (e) { if (e?.name !== 'RenderingCancelledException') console.warn(e); }
+}
+/* MEL : les renvois « Refer to Item 21-28-03 » et « Refer to OpsProc 21-26-01A » ne sont pas des liens dans le PDF, on les rend cliquables */
+const MEAS = document.createElement('canvas').getContext('2d'); MEAS.font = 'italic 20px Arial, Helvetica, sans-serif';
+const melCode = c => c.replace(/–/g, '-');
+function melRef(d, kind, code) {
+  if (!d.refs) {
+    d.refs = { item: new Map(), ops: new Map() }; let m = null;
+    d.nodes.forEach(([, t, p], i) => {
+      if (/^MEL Items$/i.test(t)) m = d.refs.item; else if (/^MEL Operational Procedures$/i.test(t)) m = d.refs.ops; else if (/^MEL Entries$/i.test(t)) m = null;
+      const c = m && p && /^(\d\d(?:-\d\d){2,3})([A-Z]?)((?:\([A-Z]\))*) /.exec(t); if (!c) return;
+      for (const x of c[2] ? (c[2] + c[3]).match(/[A-Z]/g) : ['']) if (!m.has(c[1] + x)) m.set(c[1] + x, i);
+    });
+  }
+  const m = kind === 'Item' ? d.refs.item : d.refs.ops, c = melCode(code);
+  return m.get(c) ?? (kind === 'Item' ? m.get(c.replace(/[A-Z]$/, '')) : undefined);
+}
+function melLinks(d, content, vp, el, mx, my) {
+  let text = ''; const at = [];
+  for (const it of content.items) { if (it.str) { at.push([text.length, it]); text += it.str; } if (it.hasEOL || it.str) text += ' '; }
+  for (const m of text.matchAll(/(?:Refer to\s+)?\b(Item|OpsProc)\s+(\d\d(?:[-–]\d\d){2,3}[A-Z]?)/g)) {
+    const i = melRef(d, m[1], m[2]); if (i === undefined) continue;
+    const s = m.index, e = s + m[0].length;
+    for (const [o, it] of at) {
+      const n = it.str.length, a = Math.max(s, o), b = Math.min(e, o + n); if (a >= b || !it.str.slice(a - o, b - o).trim()) continue;
+      const h = Math.hypot(it.transform[2], it.transform[3]), [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]), w = it.width * vp.scale, l = document.createElement('a');
+      const m2 = MEAS.measureText(it.str).width || 1, at2 = q => x + w * MEAS.measureText(it.str.slice(0, q - o)).width / m2, x0 = mx(at2(a)), y0 = my(y - h * vp.scale) - 4, y1 = my(y) + 5;
+      l.className = 'ref'; l.href = '#'; l.title = d.nodes[i][1]; l.style.cssText = `left:${x0}px;top:${y0}px;width:${mx(at2(b)) - x0}px;height:${y1 - y0}px`;
+      l.onclick = ev => { ev.preventDefault(); openNode(d, i); }; el.appendChild(l);
+    }
+  }
 }
 /* texte invisible posé sur la page, pour sélectionner et copier. Il suit le recadrage : décalage à gauche et bande blanche retirée */
 async function textLayer(page, vp, el, c, ok) {
@@ -642,7 +703,7 @@ function currentPage() {
 }
 function onPage() {
   if (document.activeElement !== $('pn')) $('pn').value = V.page;
-  if (V.whole) { const s = sectionAt(V.d, V.page); if (s !== V.sec && s >= 0) { V.sec = s; renderSide(); head(); } }
+  if (V.whole && !(V.d.tpl && V.d.nodes[V.sec]?.[2] === V.page)) { const s = sectionAt(V.d, V.page); if (s !== V.sec && s >= 0) { V.sec = s; renderSide(); head(); } }
 }
 let raf = 0;
 $('pages').addEventListener('scroll', () => {
@@ -670,7 +731,7 @@ function head() {
   $('mname').textContent = read ? '' : `${nameOf(d)}${revOf(d) ? ', révision du ' + revOf(d) : ''}`; $('mname').classList.toggle('hide', read);
   $('stitle').innerHTML = top ? '' : titleHTML(d.nodes[i][1]);
   $('stitle').classList.toggle('hide', !read);
-  ['nt', 'star', 'prev', 'next', 'more', 'tog'].forEach(k => $(k).classList.toggle('hide', !read));
+  ['nt', 'star', 'prev', 'next', 'more', 'tog'].forEach(k => $(k).classList.toggle('hide', !read || (k === 'nt' && !!d.photo)));
   $('prev').disabled = !read || V.whole || neighbor(-1) < 0; $('next').disabled = !read || V.whole || neighbor(1) < 0;
   $('star').setAttribute('aria-pressed', ls('favs', []).some(f => f.doc === d.id && f.i === i));
 }
@@ -718,7 +779,7 @@ document.addEventListener('keydown', e => {
 const root = document.documentElement, sysDark = matchMedia('(prefers-color-scheme:dark)');
 const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : sysDark.matches;
 let inv = ls('inv', true);
-function applyTheme() { barColor(); const on = inv && isDark(), was = $('pages').classList.contains('inv'); $('pages').classList.toggle('inv', on); root.classList.toggle('invon', on || !isDark()); $('orig').classList.toggle('hide', !on); $('nt').setAttribute('aria-pressed', !inv); $('nt').title = inv ? 'Pages blanches (P)' : 'Pages sombres (P)'; $('nt').setAttribute('aria-label', 'Pages blanches'); if (on !== was) relayout(); }
+function applyTheme() { barColor(); const on = inv && isDark() && !V.d?.photo, was = $('pages').classList.contains('inv'); $('pages').classList.toggle('inv', on); root.classList.toggle('invon', on || !isDark()); $('orig').classList.toggle('hide', !on); $('nt').setAttribute('aria-pressed', !inv); $('nt').title = inv ? 'Pages blanches (P)' : 'Pages sombres (P)'; $('nt').setAttribute('aria-label', 'Pages blanches'); if (on !== was) relayout(); }
 function toggleTheme() { const t = isDark() ? 'light' : 'dark'; root.dataset.theme = t; lsSet('theme', t); applyTheme(); }
 function toggleInv() { inv = !inv; lsSet('inv', inv); applyTheme(); }
 
@@ -836,6 +897,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     }).catch(() => {});
   } catch {}
 }
-window.balise = { V, docs: () => docs, openSection, openFolder, openFavs, search, bounds, getPdf };
+window.balise = { V, docs: () => docs, openSection, openFolder, openFavs, search, bounds, getPdf, headingY, melRef };
 loadDocs();
 }
